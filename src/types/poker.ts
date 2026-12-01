@@ -4,6 +4,13 @@ export type PlayerRole = 'frontend' | 'backend' | 'fullstack' | 'designer' | 'pr
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
 
+export const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
+  connecting: '🟡 Conectando…',
+  connected: '🟢 Conectado',
+  reconnecting: '🟡 Reconectando…',
+  disconnected: '🔴 Desconectado',
+}
+
 export interface Player {
   id: string
   name: string

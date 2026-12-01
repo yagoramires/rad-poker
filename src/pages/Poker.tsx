@@ -4,6 +4,7 @@ import { usePokerSession } from '../hooks/usePokerSession'
 import { useToast } from '../hooks/useToast'
 import { ToastContainer } from '../components/Toast'
 import { Window } from '../components/Window'
+import { CONNECTION_LABELS } from '../types/poker'
 import { RoomInfo } from '../components/RoomInfo'
 import { CurrentTask } from '../components/CurrentTask'
 import { PokerCards } from '../components/PokerCards'
@@ -49,7 +50,7 @@ function Poker() {
 
   const {
     myVote,
-    isConnected,
+    connectionStatus,
     votesRevealed,
     players,
     hostId,
@@ -166,7 +167,7 @@ function Poker() {
         onClose={() => navigate('/')}
         maxWidth="max-w-[900px] lg:max-w-[1000px]"
         className={shakeWindow ? 'animate-shake' : ''}
-        footerLeft={<span>{isConnected ? 'Conectado' : 'Desconectado'}</span>}
+        footerLeft={<span>{CONNECTION_LABELS[connectionStatus]}</span>}
         footerRight={<span>Jogadores: {players.length}</span>}
         headerActions={
           <button
@@ -183,7 +184,7 @@ function Poker() {
         <div className="flex flex-col h-full min-h-0">
           <RoomInfo
             roomCode={roomCode}
-            isConnected={isConnected}
+            status={connectionStatus}
             playerName={myPlayerName || effectivePlayerName || 'Jogador'}
             onCopyRoomCode={copyRoomCode}
             onEditPlayer={() => setShowEditPlayerDialog(true)}
@@ -206,6 +207,7 @@ function Poker() {
             votesRevealed={votesRevealed}
             onVote={vote}
             streamingMode={streamingMode}
+            disabled={connectionStatus !== 'connected'}
           />
 
           <div className="flex-1 min-h-0 overflow-hidden">
@@ -226,6 +228,7 @@ function Poker() {
             onClear={clearVote}
             onReset={resetVotes}
             isHost={isHost}
+            disabled={connectionStatus !== 'connected'}
             />
           </div>
         </div>

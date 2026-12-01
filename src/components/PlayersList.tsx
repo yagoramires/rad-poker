@@ -120,14 +120,14 @@ export function PlayersList({ players, myPeerId, myPlayerRole, votesRevealed }: 
                   const displayName = player.name || `Jogador-${player.id.slice(0, 6)}`
                   
                   return (
-                    <div key={player.id} className={`flex justify-between items-center bg-win98-light-gray border border-win98-dark-gray px-2 py-1 sm:px-1.5 sm:py-0.5 xs:px-1 xs:py-0.5 transition-all ${isMe ? 'bg-[#ffffe1] border-win98-blue' : ''}`}>
+                    <div key={player.id} className={`flex justify-between items-center bg-win98-light-gray border border-win98-dark-gray px-2 py-1 sm:px-1.5 sm:py-0.5 xs:px-1 xs:py-0.5 transition-all ${player.connected === false ? 'opacity-50' : ''} ${isMe ? 'bg-[#ffffe1] border-win98-blue' : ''}`}>
                       <span className="font-bold text-[11px] sm:text-[10px] xs:text-[9px] flex items-center gap-1">
                         {displayName}
                         {isHost && <span className="text-[10px] bg-yellow-500 text-yellow-900 px-1 rounded font-bold border border-yellow-700">HOST</span>}
                         {isMe && <span className="text-[10px] bg-win98-blue text-white px-1 rounded">VOCÊ</span>}
                       </span>
                       <span className="text-base font-bold text-win98-blue sm:text-sm xs:text-xs">
-                        {votesRevealed 
+                        {player.connected === false ? <span className="text-[10px]">🔌 reconectando</span> : votesRevealed 
                           ? (
                             <span className="flex items-center gap-1">
                               {player.vote !== null && player.vote !== undefined ? (

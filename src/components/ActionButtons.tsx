@@ -6,6 +6,7 @@ interface ActionButtonsProps {
   onClear: () => void
   onReset: () => void
   isHost?: boolean
+  disabled?: boolean
 }
 
 export function ActionButtons({
@@ -15,7 +16,8 @@ export function ActionButtons({
   onReveal,
   onClear,
   onReset,
-  isHost = false
+  isHost = false,
+  disabled = false
 }: ActionButtonsProps) {
   const canRevealAsHost = canReveal && isHost
 
@@ -32,7 +34,7 @@ export function ActionButtons({
         <button 
           className="bg-win98-gray border-2 border-win98-black border-r-win98-white border-b-win98-white px-3 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] h-[23px] relative active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed disabled:active:translate-x-0 disabled:active:translate-y-0 disabled:active:border-win98-white disabled:active:border-r-win98-dark-gray disabled:active:border-b-win98-dark-gray sm:text-[10px] sm:px-2.5 sm:py-0.5 sm:h-[21px] sm:w-full sm:min-w-0 xs:text-[9px] xs:px-2 xs:py-0.5 xs:h-5 hover:bg-win98-light-gray transition-colors flex-1 touch-friendly"
           onClick={onReveal}
-          disabled={!canRevealAsHost}
+          disabled={disabled || !canRevealAsHost}
           title={getRevealTitle()}
         >
           🎭 Revelar Estimativas
@@ -40,7 +42,7 @@ export function ActionButtons({
         <button 
           className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-3 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] h-[23px] relative active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed disabled:active:translate-x-0 disabled:active:translate-y-0 disabled:active:border-win98-white disabled:active:border-r-win98-dark-gray disabled:active:border-b-win98-dark-gray sm:text-[10px] sm:px-2.5 sm:py-0.5 sm:h-[21px] sm:w-full sm:min-w-0 xs:text-[9px] xs:px-2 xs:py-0.5 xs:h-5 hover:bg-win98-light-gray transition-colors flex-1 touch-friendly"
           onClick={onClear}
-          disabled={votesRevealed || !hasVote}
+          disabled={disabled || votesRevealed || !hasVote}
           title="Limpar seu voto atual"
         >
           🗑️ Limpar Seleção
@@ -48,7 +50,7 @@ export function ActionButtons({
         <button 
           className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-3 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] h-[23px] relative active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed disabled:active:translate-x-0 disabled:active:translate-y-0 disabled:active:border-win98-white disabled:active:border-r-win98-dark-gray disabled:active:border-b-win98-dark-gray sm:text-[10px] sm:px-2.5 sm:py-0.5 sm:h-[21px] sm:w-full sm:min-w-0 xs:text-[9px] xs:px-2 xs:py-0.5 xs:h-5 hover:bg-win98-light-gray transition-colors flex-1 touch-friendly"
           onClick={onReset}
-          disabled={!votesRevealed || !isHost}
+          disabled={disabled || !votesRevealed || !isHost}
           title={!isHost ? 'Apenas o host da sala pode iniciar nova rodada' : !votesRevealed ? 'Revele as estimativas primeiro' : 'Começar nova rodada de votação'}
         >
           🔄 Nova Rodada
