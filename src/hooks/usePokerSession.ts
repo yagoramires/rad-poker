@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { SignalingClient } from '../services/signaling'
+import { reconcileMyVote, isConnectionError, isVoteLost } from '../utils/session'
 import type { 
   PokerSessionState, 
   WSMessage, 
@@ -8,13 +9,16 @@ import type {
   PlayerLeftPayload,
   JoinRoomPayload,
   VotePayload,
-  PlayerRole
+  PlayerRole,
+  PokerCard
 } from '../types/poker'
 
-const pokerCards = ['☕', 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, '?']
+const NO_CONNECTION = 'Sem conexão — tente de novo quando reconectar'
+
+const pokerCards: PokerCard[] = ['☕', 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, '?']
 
 export function usePokerSession(roomCode: string, playerName: string = '', playerRole?: PlayerRole) {
-  const [state, setState] = useState<PokerSessionState>({
+  const [state, setState] = useState<PokerSessionState>(() => ({
     roomCode,
     myPeerId: '',
     myPlayerName: playerName || `Jogador-${Math.random().toString(36).substring(2, 6)}`,
@@ -23,27 +27,17 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
     hostId: null,
     currentTask: '',
     isConnected: false,
+    connectionStatus: 'connecting',
     votesRevealed: false,
     myVote: null,
     error: null,
     connectionError: null
-  })
+  }))
 
   const signalingClientRef = useRef<SignalingClient | null>(null)
+  const pendingVoteRef = useRef<PokerCard | null>(null)
+  const unconfirmedVoteRef = useRef(false) // a vote was pending when the socket reopened; the first ROOM_STATE tells if it arrived
   const notificationHandlerRef = useRef<((msg: string, type: 'info' | 'success' | 'warning' | 'error') => void) | null>(null)
-  const stateRef = useRef(state)
-  const hasJoinedRoomRef = useRef(false)
-  stateRef.current = state
-
-  useEffect(() => {
-    if (playerName && playerName.trim()) {
-      setState(prev => ({
-        ...prev,
-        myPlayerName: playerName.trim(),
-        myPlayerRole: playerRole
-      }))
-    }
-  }, [playerName, playerRole])
 
   const handleMessage = useCallback((message: WSMessage) => {
     switch (message.type) {
@@ -54,24 +48,26 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       case 'ROOM_STATE': {
         const payload = message.payload as RoomStatePayload
         
-        setState(prev => {
-          const myPlayer = payload.players?.find(p => p.id === prev.myPeerId)
-          const myVoteFromServer = myPlayer?.vote ?? null
-          
-          let finalVote = prev.myVote
-          if (myVoteFromServer !== null) {
-            finalVote = myVoteFromServer
-          } else if (prev.myVote === null) {
-            finalVote = null
+        const votesRevealed = payload.votesRevealed || false
+        const myId = signalingClientRef.current?.getPeerId()
+        const myPlayer = payload.players?.find(p => p.id === myId)
+        const pending = pendingVoteRef.current
+        if (myPlayer) {
+          if (isVoteLost(unconfirmedVoteRef.current, myPlayer, votesRevealed)) {
+            notificationHandlerRef.current?.('Seu voto não chegou, vote de novo', 'warning')
           }
-          
+          unconfirmedVoteRef.current = false
+        }
+        if (myPlayer?.hasVoted || votesRevealed || !myPlayer) pendingVoteRef.current = null
+
+        setState(prev => {
           return {
             ...prev,
             players: payload.players || [],
             hostId: payload.hostId || null,
             currentTask: payload.currentTask || '',
-            votesRevealed: payload.votesRevealed || false,
-            myVote: finalVote
+            votesRevealed,
+            myVote: reconcileMyVote(prev.myVote, myPlayer, votesRevealed, pending)
           }
         })
         break
@@ -107,6 +103,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       }
 
       case 'VOTES_RESET': {
+        pendingVoteRef.current = null
         setState(prev => ({
           ...prev,
           myVote: null,
@@ -118,6 +115,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       }
 
       case 'NEW_TASK': {
+        pendingVoteRef.current = null
         const payload = message.payload as { task: string }
         
         setState(prev => ({
@@ -132,13 +130,14 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       }
 
       case 'ERROR': {
-        const payload = message.payload as { error: string }
+        const payload = message.payload as { code?: string; error: string }
         console.error('[POKER] Erro:', payload)
-        
-        setState(prev => ({
-          ...prev,
-          connectionError: payload.error
-        }))
+
+        if (isConnectionError(payload.code)) {
+          setState(prev => ({ ...prev, connectionError: payload.error }))
+        } else {
+          notificationHandlerRef.current?.(payload.error, 'error')
+        }
         break
       }
     }
@@ -156,52 +155,65 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
     const client = new SignalingClient()
     signalingClientRef.current = client
 
+    const handleOpen = (message: WSMessage) => {
+      unconfirmedVoteRef.current = pendingVoteRef.current !== null
+      pendingVoteRef.current = null // reconnect: the server may not have it
+      setState(prev => ({
+        ...prev,
+        myPeerId: message.src ?? prev.myPeerId,
+        isConnected: true,
+        connectionStatus: 'connected',
+        connectionError: null,
+        error: null
+      }))
+
+      // Every open (including reconnects) is a fresh socket: the server forgot us, so rejoin.
+      try {
+        client.sendMessage({
+          type: 'JOIN_ROOM',
+          payload: { roomId: roomCode, name: playerName.trim(), role: playerRole } as JoinRoomPayload
+        })
+      } catch (error) {
+        console.error('[POKER] Erro ao entrar na sala:', error)
+      }
+    }
+
+    const handleReconnecting = () => {
+      setState(prev => ({ ...prev, isConnected: false, connectionStatus: 'reconnecting' }))
+    }
+
+    const retry = () => client.retryNow()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') client.retryNow()
+    }
+
     client.on('*', handleMessage)
+    client.on('open', handleOpen)
+    client.on('reconnecting', handleReconnecting)
+    window.addEventListener('online', retry)
+    document.addEventListener('visibilitychange', onVisible)
 
     client.connect()
-      .then((peerId) => {
-        setState(prev => ({
-          ...prev,
-          myPeerId: peerId,
-          isConnected: true,
-          connectionError: null,
-          error: null
-        }))
-
-        if (!hasJoinedRoomRef.current) {
-          hasJoinedRoomRef.current = true
-          
-          const joinMessage: WSMessage = {
-            type: 'JOIN_ROOM',
-            payload: {
-              roomId: roomCode,
-              name: playerName.trim(),
-              role: playerRole
-            } as JoinRoomPayload
-          }
-          
-          client.sendMessage(joinMessage)
-        }
-      })
-      .catch((error) => {
-        const errorMessage = error instanceof Error ? error.message : 'Erro ao conectar'
-        console.error('[POKER] Erro ao conectar:', errorMessage)
-        
-        setState(prev => ({
-          ...prev,
-          connectionError: errorMessage,
-          isConnected: false
-        }))
-        
-        notificationHandlerRef.current?.(errorMessage, 'error')
-      })
 
     return () => {
-      hasJoinedRoomRef.current = false
-      client.off('*', handleMessage)
+      window.removeEventListener('online', retry)
+      document.removeEventListener('visibilitychange', onVisible)
       client.disconnect()
     }
   }, [roomCode, playerName, playerRole, handleMessage])
+
+  // Sends or tells the user it could not; returns whether the message went out.
+  const send = useCallback((message: WSMessage): boolean => {
+    try {
+      const client = signalingClientRef.current
+      if (!client) throw new Error(NO_CONNECTION)
+      client.sendMessage(message)
+      return true
+    } catch {
+      notificationHandlerRef.current?.(NO_CONNECTION, 'error')
+      return false
+    }
+  }, [])
 
   const vote = useCallback((cardIndex: number) => {
     if (cardIndex < 0 || cardIndex >= pokerCards.length) {
@@ -209,168 +221,39 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
     }
 
     const card = pokerCards[cardIndex]
-    const client = signalingClientRef.current
-    
-    if (!client || !client.isConnected()) {
-      setState(prev => ({
-        ...prev,
-        error: 'Não conectado ao servidor'
-      }))
-      return
+    const payload: VotePayload = { roomId: roomCode, vote: card }
+    if (send({ type: 'VOTE', payload })) {
+      pendingVoteRef.current = card
+      setState(prev => ({ ...prev, myVote: card, error: null }))
     }
-
-    setState(prev => ({
-      ...prev,
-      myVote: card,
-      error: null
-    }))
-
-    const voteMessage: WSMessage = {
-      type: 'VOTE',
-      payload: {
-        roomId: roomCode,
-        vote: card
-      } as VotePayload
-    }
-    
-    try {
-      client.sendMessage(voteMessage)
-    } catch (error) {
-      setState(prev => ({
-        ...prev,
-        error: error instanceof Error ? error.message : 'Erro ao enviar voto'
-      }))
-    }
-  }, [roomCode])
+  }, [roomCode, send])
 
   const revealVotes = useCallback(() => {
-    const client = signalingClientRef.current
-    
-    if (!client || !client.isConnected()) {
-      setState(prev => ({
-        ...prev,
-        error: 'Não conectado ao servidor'
-      }))
-      return
-    }
-
-    const revealMessage: WSMessage = {
-      type: 'REVEAL_VOTES',
-      payload: {
-        roomId: roomCode
-      }
-    }
-    
-    try {
-      client.sendMessage(revealMessage)
-    } catch (error) {
-      setState(prev => ({
-        ...prev,
-        error: error instanceof Error ? error.message : 'Erro ao revelar votos'
-      }))
-    }
-  }, [roomCode])
+    send({ type: 'REVEAL_VOTES', payload: { roomId: roomCode } })
+  }, [roomCode, send])
 
   const resetVotes = useCallback(() => {
-    const client = signalingClientRef.current
-    
-    if (!client || !client.isConnected()) {
-      setState(prev => ({
-        ...prev,
-        error: 'Não conectado ao servidor'
-      }))
-      return
+    if (send({ type: 'RESET_VOTES', payload: { roomId: roomCode } })) {
+      pendingVoteRef.current = null
+      setState(prev => ({ ...prev, myVote: null, votesRevealed: false, error: null }))
     }
-
-    setState(prev => ({
-      ...prev,
-      myVote: null,
-      votesRevealed: false,
-      error: null
-    }))
-
-    const resetMessage: WSMessage = {
-      type: 'RESET_VOTES',
-      payload: {
-        roomId: roomCode
-      }
-    }
-    
-    try {
-      client.sendMessage(resetMessage)
-    } catch (error) {
-      setState(prev => ({
-        ...prev,
-        error: error instanceof Error ? error.message : 'Erro ao resetar votos'
-      }))
-    }
-  }, [roomCode])
+  }, [roomCode, send])
 
   const clearVote = useCallback(() => {
-    const client = signalingClientRef.current
-    
-    if (!client || !client.isConnected()) {
-      setState(prev => ({
-        ...prev,
-        error: 'Não conectado ao servidor'
-      }))
-      return
+    if (send({ type: 'CLEAR_VOTE', payload: { roomId: roomCode } })) {
+      pendingVoteRef.current = null
+      setState(prev => ({ ...prev, myVote: null, error: null }))
     }
-
-    setState(prev => ({
-      ...prev,
-      myVote: null,
-      error: null
-    }))
-
-    const clearVoteMessage: WSMessage = {
-      type: 'CLEAR_VOTE',
-      payload: {
-        roomId: roomCode
-      }
-    }
-    
-    try {
-      client.sendMessage(clearVoteMessage)
-    } catch (error) {
-      setState(prev => ({
-        ...prev,
-        error: error instanceof Error ? error.message : 'Erro ao limpar voto'
-      }))
-    }
-  }, [roomCode])
+  }, [roomCode, send])
 
   const setTask = useCallback((task: string) => {
-    const client = signalingClientRef.current
-    
-    if (!client || !client.isConnected()) {
-      setState(prev => ({
-        ...prev,
-        error: 'Não conectado ao servidor'
-      }))
-      return
-    }
-
-    const taskMessage: WSMessage = {
-      type: 'NEW_TASK',
-      payload: {
-        roomId: roomCode,
-        task
-      }
-    }
-    
-    try {
-      client.sendMessage(taskMessage)
-    } catch (error) {
-      setState(prev => ({
-        ...prev,
-        error: error instanceof Error ? error.message : 'Erro ao definir tarefa'
-      }))
-    }
-  }, [roomCode])
+    send({ type: 'NEW_TASK', payload: { roomId: roomCode, task } })
+  }, [roomCode, send])
 
   return {
     ...state,
+    myPlayerName: playerName.trim() || state.myPlayerName,
+    myPlayerRole: playerName.trim() ? playerRole : state.myPlayerRole,
     vote,
     revealVotes,
     resetVotes,

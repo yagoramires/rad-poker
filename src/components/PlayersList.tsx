@@ -120,7 +120,7 @@ export function PlayersList({ players, myPeerId, myPlayerRole, votesRevealed }: 
                   const displayName = player.name || `Jogador-${player.id.slice(0, 6)}`
                   
                   return (
-                    <div key={player.id} className={`flex justify-between items-center bg-win98-light-gray border border-win98-dark-gray px-2 py-1 sm:px-1.5 sm:py-0.5 xs:px-1 xs:py-0.5 transition-all ${isMe ? 'bg-[#ffffe1] border-win98-blue' : ''}`}>
+                    <div key={player.id} className={`flex justify-between items-center bg-win98-light-gray border border-win98-dark-gray px-2 py-1 sm:px-1.5 sm:py-0.5 xs:px-1 xs:py-0.5 transition-all ${player.connected === false ? 'opacity-50' : ''} ${isMe ? 'bg-[#ffffe1] border-win98-blue' : ''}`}>
                       <span className="font-bold text-[11px] sm:text-[10px] xs:text-[9px] flex items-center gap-1">
                         {displayName}
                         {isHost && <span className="text-[10px] bg-yellow-500 text-yellow-900 px-1 rounded font-bold border border-yellow-700">HOST</span>}
@@ -142,9 +142,12 @@ export function PlayersList({ players, myPeerId, myPlayerRole, votesRevealed }: 
                               ) : (
                                 <span>-</span>
                               )}
+                              {player.connected === false && <span className="text-[10px]">🔌</span>}
                             </span>
                           )
-                          : (player.hasVoted ? <span className="animate-pulse-slow">✓</span> : '⏳')}
+                          : (player.connected === false
+                            ? <span className="text-[10px]">🔌 reconectando</span>
+                            : player.hasVoted ? <span className="animate-pulse-slow">✓</span> : '⏳')}
                       </span>
                     </div>
                   )

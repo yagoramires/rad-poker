@@ -1,19 +1,21 @@
+import { CONNECTION_LABELS, type ConnectionStatus } from '../types/poker'
+
 interface RoomInfoProps {
   roomCode: string
-  isConnected: boolean
+  status: ConnectionStatus
   playerName: string
   onCopyRoomCode: () => void
   onEditPlayer: () => void
 }
 
-export function RoomInfo({ roomCode, isConnected, playerName, onCopyRoomCode, onEditPlayer }: RoomInfoProps) {
+export function RoomInfo({ roomCode, status, playerName, onCopyRoomCode, onEditPlayer }: RoomInfoProps) {
   return (
     <div className="shrink-0 p-2">
       <div className="text-[11px] font-bold text-black flex gap-2 items-center justify-between xs:text-[9px]">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           <span className="flex items-center gap-1">
             Sala: <span className="font-mono bg-win98-white p-0.5 px-2 border border-win98-dark-gray">{roomCode}</span>
-            {isConnected ? <span className="animate-pulse-slow">🟢</span> : '🔴'}
+            <span className={status === 'connected' ? 'animate-pulse-slow' : ''}>{CONNECTION_LABELS[status]}</span>
           </span>
           <button
             onClick={onCopyRoomCode}
