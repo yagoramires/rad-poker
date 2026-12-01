@@ -32,7 +32,7 @@ describe('formatting', () => {
   })
 
   it('formats the result summary', () => {
-    expect(resultSummary({ ...est('a', at(2026, 1, 1, 10, 0), [8, null]), mostVoted: 8 })).toBe('8 (1 votos)')
+    expect(resultSummary({ ...est('a', at(2026, 1, 1, 10, 0), [8, null]), mostVoted: 8 })).toBe('8 (1 voto)')
     expect(resultSummary({ ...est('a', at(2026, 1, 1, 10, 0)), rounds: 2 })).toBe('— (0 votos) · 2 rodadas')
   })
 })

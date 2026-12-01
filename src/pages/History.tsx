@@ -93,7 +93,7 @@ function History() {
                   </button>
                   {isOpen && (
                     <div className="pl-4 break-words">
-                      {e.subtasks.map((s, i) => (
+                      {(e.subtasks ?? []).map((s, i) => (
                         <div key={i}>· {s}</div>
                       ))}
                       <div>{votesLine(e)}</div>
