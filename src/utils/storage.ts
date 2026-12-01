@@ -5,12 +5,17 @@ const STORAGE_KEYS = {
   WINDOW_HEIGHT: 'poker_window_height'
 } as const
 
+const VALID_ROLES: readonly string[] = ['frontend', 'backend', 'fullstack', 'designer', 'product', 'qa', 'other'] satisfies PlayerRole[]
+
+export function isPlayerRole(value: string | null): value is PlayerRole {
+  return value !== null && VALID_ROLES.includes(value)
+}
+
 export function getCachedPlayerRole(): PlayerRole {
   if (typeof window === 'undefined') return 'other'
   try {
     const role = localStorage.getItem(STORAGE_KEYS.PLAYER_ROLE)
-    const validRoles: PlayerRole[] = ['frontend', 'backend', 'fullstack', 'designer', 'product', 'qa', 'other']
-    return (role && validRoles.includes(role as PlayerRole)) ? (role as PlayerRole) : 'other'
+    return isPlayerRole(role) ? role : 'other'
   } catch {
     return 'other'
   }

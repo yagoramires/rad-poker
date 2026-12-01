@@ -37,6 +37,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
   }))
 
   const signalingClientRef = useRef<SignalingClient | null>(null)
+  const playerRoleRef = useRef(playerRole) // read on every 'open', so a role change needs no new socket
   const myIdRef = useRef('') // my uid from 'open': the server seats players by uid, not by connection id
   const pendingVoteRef = useRef<PokerCard | null>(null)
   const unconfirmedVoteRef = useRef(false) // a vote was pending when the socket reopened; the first ROOM_STATE tells if it arrived
@@ -177,7 +178,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
       try {
         client.sendMessage({
           type: 'JOIN_ROOM',
-          payload: { roomId: roomCode, role: playerRole } as JoinRoomPayload
+          payload: { roomId: roomCode, role: playerRoleRef.current } as JoinRoomPayload
         })
       } catch (error) {
         console.error('[POKER] Erro ao entrar na sala:', error)
@@ -216,7 +217,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
       // Drop the client (and its cached connection id): a later account never reuses it.
       signalingClientRef.current = null
     }
-  }, [roomCode, playerRole, handleMessage, getToken, signOut])
+  }, [roomCode, handleMessage, getToken, signOut])
 
   // After 'replaced': take the session back here; the other tab gets replaced in turn.
   const reconnect = useCallback(() => {
@@ -236,6 +237,16 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
       return false
     }
   }, [])
+
+  // Role change: rejoin on the same socket (the server keeps seat and vote). A reconnect would close
+  // with 1000, which the server treats as leaving the room. Not connected: the next 'open' sends it.
+  useEffect(() => {
+    if (playerRoleRef.current === playerRole) return
+    playerRoleRef.current = playerRole
+    if (signalingClientRef.current?.isConnected()) {
+      send({ type: 'JOIN_ROOM', payload: { roomId: roomCode, role: playerRole } as JoinRoomPayload })
+    }
+  }, [playerRole, roomCode, send])
 
   const vote = useCallback((cardIndex: number) => {
     if (cardIndex < 0 || cardIndex >= pokerCards.length) {

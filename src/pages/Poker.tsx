@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useSearchParams, useNavigate, Navigate } from 'react-router-dom'
 import { usePokerSession } from '../hooks/usePokerSession'
 import { useToast } from '../hooks/useToast'
 import { ToastContainer } from '../components/Toast'
@@ -12,14 +12,16 @@ import { PlayersList } from '../components/PlayersList'
 import { ActionButtons } from '../components/ActionButtons'
 import { Dialog, EditPlayerInfoDialog } from '../components/Dialog'
 import type { PlayerRole } from '../types/poker'
-import { getCachedPlayerRole } from '../utils/storage'
-import { normalizeRoomCode } from '../utils/room'
+import { getCachedPlayerRole, isPlayerRole } from '../utils/storage'
+import { isValidRoomCode, normalizeRoomCode } from '../utils/room'
 
 function Poker() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const roomCode = normalizeRoomCode(searchParams.get('room') || 'DEFAULT')
-  const playerRole = (searchParams.get('role') as PlayerRole) || getCachedPlayerRole()
+  const isRoomValid = isValidRoomCode(roomCode)
+  const roleParam = searchParams.get('role')
+  const playerRole = isPlayerRole(roleParam) ? roleParam : getCachedPlayerRole()
   const { toasts, removeToast, success, error, info, warning } = useToast()
   const [shakeWindow, setShakeWindow] = useState(false)
   const [secretClicks, setSecretClicks] = useState(0)
@@ -30,7 +32,7 @@ function Poker() {
     const newParams = new URLSearchParams(searchParams)
     newParams.set('role', role)
     setSearchParams(newParams)
-    success('Informações atualizadas! Reconectando...')
+    success('Função atualizada!')
   }
 
   const {
@@ -52,7 +54,7 @@ function Poker() {
     currentTask,
     reconnect,
     setNotificationHandler
-  } = usePokerSession(roomCode, playerRole)
+  } = usePokerSession(isRoomValid ? roomCode : '', playerRole)
 
   useEffect(() => {
     setNotificationHandler((msg: string, type: 'info' | 'success' | 'warning' | 'error') => {
@@ -125,6 +127,8 @@ function Poker() {
       setSecretClicks(0)
     }
   }
+
+  if (!isRoomValid) return <Navigate to="/" replace />
 
   return (
     <>
