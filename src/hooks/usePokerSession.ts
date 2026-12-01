@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { SignalingClient } from '../services/signaling'
-import { auth } from '../services/firebase'
+import { useAuth } from './useAuth'
 import { reconcileMyVote, isConnectionError, isVoteLost } from '../utils/session'
 import type { 
   PokerSessionState, 
@@ -18,11 +18,12 @@ const NO_CONNECTION = 'Sem conexão — tente de novo quando reconectar'
 
 const pokerCards: PokerCard[] = ['☕', 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, '?']
 
-export function usePokerSession(roomCode: string, playerName: string = '', playerRole?: PlayerRole) {
+export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
+  const { getToken, signOut } = useAuth()
   const [state, setState] = useState<PokerSessionState>(() => ({
     roomCode,
     myPeerId: '',
-    myPlayerName: playerName || `Jogador-${Math.random().toString(36).substring(2, 6)}`,
+    myPlayerName: '',
     myPlayerRole: playerRole,
     players: [],
     hostId: null,
@@ -36,6 +37,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
   }))
 
   const signalingClientRef = useRef<SignalingClient | null>(null)
+  const myIdRef = useRef('') // my uid from 'open': the server seats players by uid, not by connection id
   const pendingVoteRef = useRef<PokerCard | null>(null)
   const unconfirmedVoteRef = useRef(false) // a vote was pending when the socket reopened; the first ROOM_STATE tells if it arrived
   const notificationHandlerRef = useRef<((msg: string, type: 'info' | 'success' | 'warning' | 'error') => void) | null>(null)
@@ -50,8 +52,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
         const payload = message.payload as RoomStatePayload
         
         const votesRevealed = payload.votesRevealed || false
-        const myId = signalingClientRef.current?.getPeerId()
-        const myPlayer = payload.players?.find(p => p.id === myId)
+        const myPlayer = payload.players?.find(p => p.id === myIdRef.current)
         const pending = pendingVoteRef.current
         if (myPlayer) {
           if (isVoteLost(unconfirmedVoteRef.current, myPlayer, votesRevealed)) {
@@ -145,26 +146,27 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
   }, [])
 
   useEffect(() => {
-    if (!roomCode || !playerName || !playerName.trim()) {
+    if (!roomCode) {
       return
     }
 
-    if (signalingClientRef.current?.isConnected()) {
+    // Guard on the client itself: isConnected() is false while a socket waits for AUTH_OK.
+    if (signalingClientRef.current) {
       return
     }
 
-    const client = new SignalingClient(undefined, async () => {
-      if (!auth.currentUser) throw new Error('not signed in')
-      return auth.currentUser.getIdToken()
-    })
+    const client = new SignalingClient(undefined, getToken)
     signalingClientRef.current = client
 
     const handleOpen = (message: WSMessage) => {
+      const me = message.payload as { uid: string; name: string }
+      myIdRef.current = me.uid
       unconfirmedVoteRef.current = pendingVoteRef.current !== null
       pendingVoteRef.current = null // reconnect: the server may not have it
       setState(prev => ({
         ...prev,
-        myPeerId: message.src ?? prev.myPeerId,
+        myPeerId: me.uid,
+        myPlayerName: me.name,
         isConnected: true,
         connectionStatus: 'connected',
         connectionError: null,
@@ -175,7 +177,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       try {
         client.sendMessage({
           type: 'JOIN_ROOM',
-          payload: { roomId: roomCode, name: playerName.trim(), role: playerRole } as JoinRoomPayload
+          payload: { roomId: roomCode, role: playerRole } as JoinRoomPayload
         })
       } catch (error) {
         console.error('[POKER] Erro ao entrar na sala:', error)
@@ -186,6 +188,12 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       setState(prev => ({ ...prev, isConnected: false, connectionStatus: 'reconnecting' }))
     }
 
+    const handleReplaced = () => {
+      setState(prev => ({ ...prev, isConnected: false, connectionStatus: 'replaced' }))
+    }
+
+    const handleUnauthorized = () => void signOut('unauthorized')
+
     const retry = () => client.retryNow()
     const onVisible = () => {
       if (document.visibilityState === 'visible') client.retryNow()
@@ -194,6 +202,8 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
     client.on('*', handleMessage)
     client.on('open', handleOpen)
     client.on('reconnecting', handleReconnecting)
+    client.on('replaced', handleReplaced)
+    client.on('unauthorized', handleUnauthorized)
     window.addEventListener('online', retry)
     document.addEventListener('visibilitychange', onVisible)
 
@@ -203,8 +213,16 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       window.removeEventListener('online', retry)
       document.removeEventListener('visibilitychange', onVisible)
       client.disconnect()
+      // Drop the client (and its cached connection id): a later account never reuses it.
+      signalingClientRef.current = null
     }
-  }, [roomCode, playerName, playerRole, handleMessage])
+  }, [roomCode, playerRole, handleMessage, getToken, signOut])
+
+  // After 'replaced': take the session back here; the other tab gets replaced in turn.
+  const reconnect = useCallback(() => {
+    setState(prev => ({ ...prev, connectionStatus: 'connecting' }))
+    void signalingClientRef.current?.connect()
+  }, [])
 
   // Sends or tells the user it could not; returns whether the message went out.
   const send = useCallback((message: WSMessage): boolean => {
@@ -256,13 +274,13 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
 
   return {
     ...state,
-    myPlayerName: playerName.trim() || state.myPlayerName,
-    myPlayerRole: playerName.trim() ? playerRole : state.myPlayerRole,
+    myPlayerRole: playerRole,
     vote,
     revealVotes,
     resetVotes,
     clearVote,
     setTask,
+    reconnect,
     pokerCards,
     setNotificationHandler: (handler: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void) => {
       notificationHandlerRef.current = handler

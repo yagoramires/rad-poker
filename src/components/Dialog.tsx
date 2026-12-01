@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, startTransition } from 'react'
 import type { ReactNode } from "react"
 import type { PlayerRole } from '../types/poker'
-import { getCachedPlayerName, getCachedPlayerRole, setCachedPlayerName, setCachedPlayerRole } from '../utils/storage'
+import { getCachedPlayerRole, setCachedPlayerRole } from '../utils/storage'
 
 interface DialogProps {
   isOpen: boolean
@@ -10,9 +10,11 @@ interface DialogProps {
   icon?: string
   children: ReactNode
   width?: string
+  buttonLabel?: string
+  onButtonClick?: () => void
 }
 
-export function Dialog({ isOpen, onClose, title, icon, children, width = 'max-w-[400px]' }: DialogProps) {
+export function Dialog({ isOpen, onClose, title, icon, children, width = 'max-w-[400px]', buttonLabel = 'OK', onButtonClick = onClose }: DialogProps) {
   if (!isOpen) return null
 
   return (
@@ -35,10 +37,10 @@ export function Dialog({ isOpen, onClose, title, icon, children, width = 'max-w-
         </div>
         <div className="border-t border-win98-dark-gray p-2 flex justify-end">
           <button
-            onClick={onClose}
+            onClick={onButtonClick}
             className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-4 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px sm:px-3 sm:text-[10px]"
           >
-            OK
+            {buttonLabel}
           </button>
         </div>
       </div>
@@ -113,18 +115,16 @@ export function HelpDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () =
 
 interface PlayerInfoDialogProps {
   isOpen: boolean
-  onConfirm: (playerName: string, playerRole: PlayerRole) => void
+  onConfirm: (playerRole: PlayerRole) => void
 }
 
 export function PlayerInfoDialog({ isOpen, onConfirm }: PlayerInfoDialogProps) {
-  const [nameValue, setNameValue] = useState(() => getCachedPlayerName())
   const [roleValue, setRoleValue] = useState<PlayerRole>(() => getCachedPlayerRole())
   const prevIsOpenRef = useRef(isOpen)
 
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
       startTransition(() => {
-        setNameValue(getCachedPlayerName())
         setRoleValue(getCachedPlayerRole())
       })
     }
@@ -132,12 +132,8 @@ export function PlayerInfoDialog({ isOpen, onConfirm }: PlayerInfoDialogProps) {
   }, [isOpen])
 
   const handleConfirm = () => {
-    const trimmedName = nameValue.trim()
-    if (trimmedName) {
-      setCachedPlayerName(trimmedName)
-      setCachedPlayerRole(roleValue)
-      onConfirm(trimmedName, roleValue)
-    }
+    setCachedPlayerRole(roleValue)
+    onConfirm(roleValue)
   }
 
   if (!isOpen) return null
@@ -153,23 +149,6 @@ export function PlayerInfoDialog({ isOpen, onConfirm }: PlayerInfoDialogProps) {
         </div>
         <div className="p-3 sm:p-2">
           <div className="space-y-4">
-            <div>
-              <div className="text-[11px] font-bold mb-2 text-black sm:text-[10px] sm:mb-1.5 xs:text-[9px]">
-                <span className="mr-1">👤</span>Seu nome:
-              </div>
-              <input
-                type="text"
-                value={nameValue}
-                onChange={(e) => setNameValue(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && nameValue.trim() && handleConfirm()}
-                className="bg-win98-white border-2 border-win98-dark-gray border-r-win98-white border-b-win98-white px-2 py-1 text-sm font-bold w-full box-border font-win98 focus:outline-none focus:border-win98-blue focus:bg-[#ffffe1] sm:text-xs sm:px-1.5 sm:py-0.5 xs:text-xs xs:px-1.5 xs:py-0.5 touch-friendly transition-colors"
-                style={{ textTransform: 'none', letterSpacing: 'normal' }}
-                placeholder="Digite seu nome"
-                maxLength={20}
-                autoFocus
-              />
-            </div>
-
             <div>
               <div className="text-[11px] font-bold mb-2 text-black sm:text-[10px] sm:mb-1.5 xs:text-[9px]">
                 <span className="mr-1">💼</span>Sua função:
@@ -193,7 +172,6 @@ export function PlayerInfoDialog({ isOpen, onConfirm }: PlayerInfoDialogProps) {
         <div className="border-t border-win98-dark-gray p-2 flex justify-end gap-2">
           <button
             onClick={handleConfirm}
-            disabled={!nameValue.trim()}
             className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-4 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px sm:px-3 sm:text-[10px] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:translate-x-0 disabled:active:translate-y-0 disabled:active:border-win98-white disabled:active:border-r-win98-dark-gray disabled:active:border-b-win98-dark-gray hover:bg-win98-light-gray transition-colors"
           >
             OK
@@ -207,34 +185,27 @@ export function PlayerInfoDialog({ isOpen, onConfirm }: PlayerInfoDialogProps) {
 interface EditPlayerInfoDialogProps {
   isOpen: boolean
   onClose: () => void
-  onConfirm: (playerName: string, playerRole: PlayerRole) => void
-  currentName: string
+  onConfirm: (playerRole: PlayerRole) => void
   currentRole: PlayerRole
 }
 
-export function EditPlayerInfoDialog({ isOpen, onClose, onConfirm, currentName, currentRole }: EditPlayerInfoDialogProps) {
-  const [nameValue, setNameValue] = useState(() => currentName)
+export function EditPlayerInfoDialog({ isOpen, onClose, onConfirm, currentRole }: EditPlayerInfoDialogProps) {
   const [roleValue, setRoleValue] = useState<PlayerRole>(() => currentRole)
   const prevIsOpenRef = useRef(isOpen)
 
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
       startTransition(() => {
-        setNameValue(currentName)
         setRoleValue(currentRole)
       })
     }
     prevIsOpenRef.current = isOpen
-  }, [isOpen, currentName, currentRole])
+  }, [isOpen, currentRole])
 
   const handleConfirm = () => {
-    const trimmedName = nameValue.trim()
-    if (trimmedName) {
-      setCachedPlayerName(trimmedName)
-      setCachedPlayerRole(roleValue)
-      onConfirm(trimmedName, roleValue)
-      onClose()
-    }
+    setCachedPlayerRole(roleValue)
+    onConfirm(roleValue)
+    onClose()
   }
 
   if (!isOpen) return null
@@ -256,23 +227,6 @@ export function EditPlayerInfoDialog({ isOpen, onClose, onConfirm, currentName, 
         </div>
         <div className="p-3 sm:p-2">
           <div className="space-y-4">
-            <div>
-              <div className="text-[11px] font-bold mb-2 text-black sm:text-[10px] sm:mb-1.5 xs:text-[9px]">
-                <span className="mr-1">👤</span>Seu nome:
-              </div>
-              <input
-                type="text"
-                value={nameValue}
-                onChange={(e) => setNameValue(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && nameValue.trim() && handleConfirm()}
-                className="bg-win98-white border-2 border-win98-dark-gray border-r-win98-white border-b-win98-white px-2 py-1 text-sm font-bold w-full box-border font-win98 focus:outline-none focus:border-win98-blue focus:bg-[#ffffe1] sm:text-xs sm:px-1.5 sm:py-0.5 xs:text-xs xs:px-1.5 xs:py-0.5 touch-friendly transition-colors"
-                style={{ textTransform: 'none', letterSpacing: 'normal' }}
-                placeholder="Digite seu nome"
-                maxLength={20}
-                autoFocus
-              />
-            </div>
-
             <div>
               <div className="text-[11px] font-bold mb-2 text-black sm:text-[10px] sm:mb-1.5 xs:text-[9px]">
                 <span className="mr-1">💼</span>Sua função:
@@ -302,7 +256,6 @@ export function EditPlayerInfoDialog({ isOpen, onClose, onConfirm, currentName, 
           </button>
           <button
             onClick={handleConfirm}
-            disabled={!nameValue.trim()}
             className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-4 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px sm:px-3 sm:text-[10px] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:translate-x-0 disabled:active:translate-y-0 disabled:active:border-win98-white disabled:active:border-r-win98-dark-gray disabled:active:border-b-win98-dark-gray hover:bg-win98-light-gray transition-colors"
           >
             Salvar

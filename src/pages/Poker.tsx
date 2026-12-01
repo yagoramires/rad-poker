@@ -10,43 +10,28 @@ import { CurrentTask } from '../components/CurrentTask'
 import { PokerCards } from '../components/PokerCards'
 import { PlayersList } from '../components/PlayersList'
 import { ActionButtons } from '../components/ActionButtons'
-import { PlayerInfoDialog, EditPlayerInfoDialog } from '../components/Dialog'
+import { Dialog, EditPlayerInfoDialog } from '../components/Dialog'
 import type { PlayerRole } from '../types/poker'
+import { getCachedPlayerRole } from '../utils/storage'
+import { normalizeRoomCode } from '../utils/room'
 
 function Poker() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
-  const roomCode = searchParams.get('room') || 'DEFAULT'
-  const playerName = searchParams.get('name') || ''
-  const playerRole = (searchParams.get('role') as PlayerRole) || 'other'
+  const roomCode = normalizeRoomCode(searchParams.get('room') || 'DEFAULT')
+  const playerRole = (searchParams.get('role') as PlayerRole) || getCachedPlayerRole()
   const { toasts, removeToast, success, error, info, warning } = useToast()
   const [shakeWindow, setShakeWindow] = useState(false)
   const [secretClicks, setSecretClicks] = useState(0)
   const [streamingMode, setStreamingMode] = useState(false)
-  const hasNameParam = searchParams.has('name')
-  const hasRoleParam = searchParams.has('role')
-  const [showPlayerInfoDialog, setShowPlayerInfoDialog] = useState(() => !hasNameParam || !hasRoleParam)
   const [showEditPlayerDialog, setShowEditPlayerDialog] = useState(false)
 
-  const handlePlayerInfoConfirm = (name: string, role: PlayerRole) => {
-    setShowPlayerInfoDialog(false)
+  const handleEditPlayerConfirm = (role: PlayerRole) => {
     const newParams = new URLSearchParams(searchParams)
-    newParams.set('name', name)
-    newParams.set('role', role)
-    setSearchParams(newParams)
-  }
-
-  const handleEditPlayerConfirm = (name: string, role: PlayerRole) => {
-    const newParams = new URLSearchParams(searchParams)
-    newParams.set('name', name)
     newParams.set('role', role)
     setSearchParams(newParams)
     success('Informações atualizadas! Reconectando...')
   }
-
-  const effectivePlayerName = hasNameParam ? playerName : ''
-  const effectivePlayerRole = hasRoleParam ? playerRole : 'other'
-  const shouldConnect = hasNameParam && hasRoleParam && !showPlayerInfoDialog && effectivePlayerName.trim()
 
   const {
     myVote,
@@ -65,12 +50,9 @@ function Poker() {
     connectionError,
     error: sessionError,
     currentTask,
+    reconnect,
     setNotificationHandler
-  } = usePokerSession(
-    shouldConnect ? roomCode : '',
-    shouldConnect ? effectivePlayerName : '',
-    shouldConnect ? effectivePlayerRole : 'other'
-  )
+  } = usePokerSession(roomCode, playerRole)
 
   useEffect(() => {
     setNotificationHandler((msg: string, type: 'info' | 'success' | 'warning' | 'error') => {
@@ -109,7 +91,6 @@ function Poker() {
 
   const copyRoomCode = async () => {
     const url = new URL(window.location.href)
-    url.searchParams.delete('name')
     url.searchParams.delete('role')
     url.searchParams.set('room', roomCode)
     const linkToCopy = url.toString()
@@ -147,17 +128,22 @@ function Poker() {
 
   return (
     <>
-      <PlayerInfoDialog
-        isOpen={showPlayerInfoDialog}
-        onConfirm={handlePlayerInfoConfirm}
-      />
       <EditPlayerInfoDialog
         isOpen={showEditPlayerDialog}
         onClose={() => setShowEditPlayerDialog(false)}
         onConfirm={handleEditPlayerConfirm}
-        currentName={myPlayerName || effectivePlayerName || 'Jogador'}
-        currentRole={myPlayerRole || effectivePlayerRole}
+        currentRole={myPlayerRole || playerRole}
       />
+      <Dialog
+        isOpen={connectionStatus === 'replaced'}
+        onClose={() => navigate('/')}
+        title="Sessão aberta em outro lugar"
+        icon="⚠️"
+        buttonLabel="Usar aqui"
+        onButtonClick={reconnect}
+      >
+        <p className="text-[11px]">Você abriu o RadPoker em outro lugar.</p>
+      </Dialog>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
       <Window
         title="Scrum Poker - Planning Session"
@@ -185,7 +171,7 @@ function Poker() {
           <RoomInfo
             roomCode={roomCode}
             status={connectionStatus}
-            playerName={myPlayerName || effectivePlayerName || 'Jogador'}
+            playerName={myPlayerName || 'Jogador'}
             onCopyRoomCode={copyRoomCode}
             onEditPlayer={() => setShowEditPlayerDialog(true)}
           />

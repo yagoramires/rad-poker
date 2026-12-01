@@ -28,6 +28,7 @@ function TaskbarClock() {
 }
 
 function AppContent() {
+  const { signOut } = useAuth()
   // const location = useLocation()
   const [showClippy, setShowClippy] = useState(false)
   const [showStartMenu, setShowStartMenu] = useState(false)
@@ -109,6 +110,7 @@ function AppContent() {
             onShowAbout={() => setShowAbout(true)}
             onShowHelp={() => setShowHelp(true)}
             onShowClippy={() => setShowClippy(true)}
+            onSignOut={() => void signOut()}
           />
         </>
       )}
