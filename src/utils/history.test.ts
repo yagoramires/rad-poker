@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupByDay, voteCount } from './history'
+import { groupByDay, resultSummary, voteCount, votesLine } from './history'
 import type { Estimate, PokerCard } from '../types/poker'
 
 const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min).toISOString()
@@ -24,4 +24,15 @@ describe('groupByDay', () => {
 
 describe('voteCount', () => {
   it('counts only cast votes', () => expect(voteCount(est('a', at(2026, 11, 28, 9, 0), [5, '?', null]))).toBe(2))
+})
+
+describe('formatting', () => {
+  it('formats the votes line', () => {
+    expect(votesLine(est('a', at(2026, 1, 1, 10, 0), [8, null, '?']))).toBe('n0 8 · n1 — · n2 ?')
+  })
+
+  it('formats the result summary', () => {
+    expect(resultSummary({ ...est('a', at(2026, 1, 1, 10, 0), [8, null]), mostVoted: 8 })).toBe('8 (1 votos)')
+    expect(resultSummary({ ...est('a', at(2026, 1, 1, 10, 0)), rounds: 2 })).toBe('— (0 votos) · 2 rodadas')
+  })
 })

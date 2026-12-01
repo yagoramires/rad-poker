@@ -17,3 +17,11 @@ export function groupByDay(items: Estimate[]): { day: string; items: Estimate[] 
 export function voteCount(e: Estimate): number {
   return e.votes.filter(v => v.vote !== null).length
 }
+
+export function votesLine(e: Estimate): string {
+  return e.votes.map(v => `${v.name} ${v.vote ?? '—'}`).join(' · ')
+}
+
+export function resultSummary(e: Estimate): string {
+  return `${e.mostVoted ?? '—'} (${voteCount(e)} votos)${e.rounds > 1 ? ` · ${e.rounds} rodadas` : ''}`
+}
