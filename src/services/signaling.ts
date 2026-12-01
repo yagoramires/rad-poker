@@ -137,6 +137,8 @@ export class SignalingClient {
   // Reconnecting: try now. Connected: probe the socket now.
   retryNow() {
     if (this.stopped) return
+    // Half-dead handshake (e.g. after sleep): give up on it and retry now.
+    if (this.ws?.readyState === WebSocket.CONNECTING) this.dropSocket()
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       void this.openSocket()

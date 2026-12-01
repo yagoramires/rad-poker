@@ -167,6 +167,18 @@ describe('SignalingClient', () => {
     expect(sockets()).toHaveLength(2)
   })
 
+  it('retryNow replaces a socket stuck in CONNECTING', () => {
+    void client.connect('peer-1')
+    return vi.advanceTimersByTimeAsync(0).then(() => {
+      expect(sockets()).toHaveLength(1)
+      client.retryNow()
+      return vi.advanceTimersByTimeAsync(0).then(() => {
+        expect(sockets()).toHaveLength(2)
+        expect(sockets()[0].readyState).toBe(FakeWebSocket.CLOSED)
+      })
+    })
+  })
+
   it('retryNow pings immediately while connected', async () => {
     await connectOpen()
     client.retryNow()
