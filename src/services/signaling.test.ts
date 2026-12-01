@@ -181,6 +181,28 @@ describe('SignalingClient', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('connects again after replaced ("Usar aqui")', async () => {
+    const onOpen = vi.fn()
+    client.on('open', onOpen)
+    FakeWebSocket.autoAuth = false
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].serverSend({ type: 'ERROR', payload: { code: 'replaced' } })
+    sockets()[0].serverClose(1008)
+    expect(sockets()).toHaveLength(1)
+
+    FakeWebSocket.autoAuth = true
+    void client.connect()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sockets()).toHaveLength(2)
+    sockets()[1].open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(JSON.parse(sockets()[1].sent[0]).type).toBe('AUTH')
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
   it('does not start the heartbeat before AUTH_OK', async () => {
     FakeWebSocket.autoAuth = false
     void client.connect('peer-1')
