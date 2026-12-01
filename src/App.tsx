@@ -1,8 +1,9 @@
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, NavLink, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import Home from './pages/Home'
 import Poker from './pages/Poker'
+import History from './pages/History'
 import { StartMenu } from './components/StartMenu'
 import { AboutDialog, HelpDialog } from './components/Dialog'
 import { Clippy } from './components/Clippy'
@@ -29,6 +30,7 @@ function TaskbarClock() {
 
 function AppContent() {
   const { signOut } = useAuth()
+  const navigate = useNavigate()
   // const location = useLocation()
   const [showClippy, setShowClippy] = useState(false)
   const [showStartMenu, setShowStartMenu] = useState(false)
@@ -110,6 +112,7 @@ function AppContent() {
             onShowAbout={() => setShowAbout(true)}
             onShowHelp={() => setShowHelp(true)}
             onShowClippy={() => setShowClippy(true)}
+            onShowHistory={() => navigate('/historico')}
             onSignOut={() => void signOut()}
           />
         </>
@@ -122,6 +125,7 @@ function AppContent() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/poker" element={<Poker />} />
+          <Route path="/historico" element={<History />} />
         </Routes>
       </div>
     </div>

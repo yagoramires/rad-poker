@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react-swc'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import tailwindcss from '@tailwindcss/vite'
@@ -9,4 +9,5 @@ export default defineConfig({
     tailwindcss(),
     tsconfigPaths(),
   ],
+  test: { env: { TZ: 'America/Sao_Paulo' } },
 })
