@@ -27,150 +27,130 @@ export async function getPeerId(): Promise<string> {
   }
 }
 
+export const PING_INTERVAL_MS = 25_000
+export const PONG_TIMEOUT_MS = 10_000
+export const RECONNECT_BASE_DELAY_MS = 1_000
+export const RECONNECT_MAX_DELAY_MS = 15_000
+
+// Local events (not from the server) delivered through on(): 'open' on every
+// opened socket, 'reconnecting' when the socket dropped and a retry is scheduled.
 export class SignalingClient {
   private serverUrl: string
   private ws: WebSocket | null = null
   private peerId: string | null = null
   private messageHandlers: Map<string, Set<(message: WSMessage) => void>> = new Map()
-  private reconnectAttempts = 0
-  private maxReconnectAttempts = 5
-  private reconnectDelay = 1000
+  private reconnectDelay = RECONNECT_BASE_DELAY_MS
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private pingTimer: ReturnType<typeof setInterval> | null = null
+  private pongTimer: ReturnType<typeof setTimeout> | null = null
+  private stopped = false
+  private onFirstOpen: ((peerId: string) => void) | null = null
 
   constructor(serverUrl: string = WS_BASE_URL) {
     this.serverUrl = serverUrl
   }
 
-  async connect(customPeerId: string | null = null): Promise<string> {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      console.log('[WS] WebSocket já está conectado, ignorando reconexão')
-      return this.peerId!
+  // Resolves on the first open; failures are retried forever, so it never rejects.
+  connect(customPeerId: string | null = null): Promise<string> {
+    if (this.ws) {
+      return Promise.resolve(this.peerId!)
     }
-
-    if (this.ws?.readyState === WebSocket.CONNECTING) {
-      console.log('[WS] WebSocket está conectando, aguardando...')
-      return this.peerId!
-    }
-
-    try {
-      if (!customPeerId) {
-        this.peerId = await getPeerId()
-      } else {
-        this.peerId = customPeerId
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido ao obter Peer ID'
-      this.emit('error', { 
-        type: 'ERROR', 
-        src: this.peerId || '', 
-        payload: { error: errorMessage } 
-      })
-      throw error
-    }
-
-    return new Promise((resolve, reject) => {
-      const wsUrl = `${this.serverUrl}/api/peerjs?id=${this.peerId}`
-      let connectionTimeout: ReturnType<typeof setTimeout> | null = null
-
-      try {
-        this.ws = new WebSocket(wsUrl)
-
-        connectionTimeout = setTimeout(() => {
-          if (this.ws?.readyState !== WebSocket.OPEN) {
-            this.ws?.close()
-            const error = new Error('Timeout ao conectar WebSocket')
-            this.emit('error', { 
-              type: 'ERROR', 
-              src: this.peerId || '', 
-              payload: { error: error.message } 
-            })
-            reject(error)
-          }
-        }, 10000)
-
-        this.ws.onopen = () => {
-          if (connectionTimeout) {
-            clearTimeout(connectionTimeout)
-          }
-          this.reconnectAttempts = 0
-          this.reconnectDelay = 1000
-          this.emit('open', { type: 'OPEN', src: this.peerId!, payload: {} })
-          resolve(this.peerId!)
-        }
-
-        this.ws.onmessage = (event) => {
-          try {
-            const message: WSMessage = JSON.parse(event.data)
-            this.handleMessage(message)
-          } catch (error) {
-            console.error('[WS] Erro ao processar mensagem:', error)
-            this.emit('error', { 
-              type: 'ERROR', 
-              src: this.peerId || '', 
-              payload: { error: 'Erro ao processar mensagem do servidor' } 
-            })
-          }
-        }
-
-        this.ws.onerror = (error) => {
-          if (connectionTimeout) {
-            clearTimeout(connectionTimeout)
-          }
-          const errorMessage = 'Erro de conexão WebSocket. Verifique se o servidor está rodando.'
-          console.error('[WS] Erro:', error)
-          this.emit('error', { 
-            type: 'ERROR', 
-            src: this.peerId || '', 
-            payload: { error: errorMessage } 
-          })
-          reject(new Error(errorMessage))
-        }
-
-        this.ws.onclose = (event) => {
-          if (connectionTimeout) {
-            clearTimeout(connectionTimeout)
-          }
-          console.log('[WS] Desconectado', event.code, event.reason)
-          if (event.code !== 1000 && this.reconnectAttempts < this.maxReconnectAttempts) {
-            this.emit('close', { type: 'CLOSE', src: this.peerId!, payload: {} })
-            this.attemptReconnect()
-          } else if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-            this.emit('error', { 
-              type: 'ERROR', 
-              src: this.peerId || '', 
-              payload: { error: 'Não foi possível reconectar após várias tentativas' } 
-            })
-          }
-        }
-      } catch (error) {
-        if (connectionTimeout) {
-          clearTimeout(connectionTimeout)
-        }
-        const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido ao criar WebSocket'
-        reject(new Error(errorMessage))
-      }
+    this.stopped = false
+    this.peerId = customPeerId ?? this.peerId
+    return new Promise((resolve) => {
+      this.onFirstOpen = resolve
+      void this.openSocket()
     })
   }
 
-  private attemptReconnect() {
-    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      console.error('[WS] Máximo de tentativas de reconexão atingido')
+  private async openSocket() {
+    this.reconnectTimer = null
+    try {
+      this.peerId ??= await getPeerId()
+    } catch (error) {
+      console.error('[WS] Erro ao obter Peer ID:', error)
+      if (!this.stopped) this.scheduleReconnect()
       return
     }
+    if (this.stopped) return
 
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectAttempts++
-      this.reconnectDelay *= 2
-      console.log(`[WS] Tentando reconectar (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`)
-      this.connect(this.peerId).catch(console.error)
-    }, this.reconnectDelay)
+    const ws = new WebSocket(`${this.serverUrl}/api/peerjs?id=${this.peerId}`)
+    this.ws = ws
+
+    ws.onopen = () => {
+      this.reconnectDelay = RECONNECT_BASE_DELAY_MS
+      this.pingTimer = setInterval(() => this.sendPing(), PING_INTERVAL_MS)
+      this.emit('open', { type: 'OPEN', src: this.peerId!, payload: {} })
+      this.onFirstOpen?.(this.peerId!)
+      this.onFirstOpen = null
+    }
+
+    ws.onmessage = (event) => {
+      try {
+        this.handleMessage(JSON.parse(event.data))
+      } catch (error) {
+        console.error('[WS] Erro ao processar mensagem:', error)
+      }
+    }
+
+    ws.onerror = (error) => console.error('[WS] Erro:', error)
+
+    ws.onclose = (event) => {
+      if (this.ws !== ws) return // stale socket already replaced or dropped
+      console.log('[WS] Desconectado', event.code, event.reason)
+      this.dropSocket()
+    }
+  }
+
+  // Forgets the current socket (closing it if still alive) and schedules a retry.
+  private dropSocket() {
+    const ws = this.ws
+    this.ws = null
+    this.stopHeartbeat()
+    try {
+      ws?.close()
+    } catch {
+      // already closed
+    }
+    if (!this.stopped) this.scheduleReconnect()
+  }
+
+  private scheduleReconnect() {
+    this.emit('reconnecting', { type: 'RECONNECTING', src: this.peerId ?? '', payload: {} })
+    this.reconnectTimer = setTimeout(() => void this.openSocket(), this.reconnectDelay)
+    this.reconnectDelay = Math.min(this.reconnectDelay * 2, RECONNECT_MAX_DELAY_MS)
+  }
+
+  private sendPing() {
+    if (this.ws?.readyState !== WebSocket.OPEN) return
+    this.ws.send(JSON.stringify({ type: 'PING', src: this.peerId }))
+    if (this.pongTimer) clearTimeout(this.pongTimer)
+    this.pongTimer = setTimeout(() => this.dropSocket(), PONG_TIMEOUT_MS)
+  }
+
+  private stopHeartbeat() {
+    if (this.pingTimer) clearInterval(this.pingTimer)
+    if (this.pongTimer) clearTimeout(this.pongTimer)
+    this.pingTimer = this.pongTimer = null
+  }
+
+  // Reconnecting: try now. Connected: probe the socket now.
+  retryNow() {
+    if (this.stopped) return
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      void this.openSocket()
+    } else {
+      this.sendPing()
+    }
   }
 
   private handleMessage(message: WSMessage) {
-    if (message.type === 'OPEN') {
-      console.log('[WS] Conexão estabelecida')
+    if (message.type === 'PONG') {
+      if (this.pongTimer) clearTimeout(this.pongTimer)
+      this.pongTimer = null
+      return
     }
-
     this.emit(message.type, message)
     this.emit('*', message)
   }
@@ -211,16 +191,12 @@ export class SignalingClient {
 
   disconnect() {
     console.log('[WS] Desconectando WebSocket...')
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer)
-      this.reconnectTimer = null
-    }
-    if (this.ws) {
-      if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
-        this.ws.close(1000, 'Client disconnect')
-      }
-      this.ws = null
-    }
+    this.stopped = true
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+    this.stopHeartbeat()
+    this.ws?.close(1000, 'Client disconnect')
+    this.ws = null
     this.messageHandlers.clear()
   }
 

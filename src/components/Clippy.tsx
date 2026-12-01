@@ -25,6 +25,7 @@ export function Clippy({ onClose }: ClippyProps) {
   ]
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time random pick on mount
     setMessage(messages[Math.floor(Math.random() * messages.length)])
   }, [])
 
