@@ -16,3 +16,9 @@ export function validateTask(title: string, subtasks: string[]): string | null {
   if (subtasks.some(s => len(s) > SUBTASK_MAX)) return `Cada subtarefa pode ter até ${SUBTASK_MAX} caracteres.`
   return null
 }
+
+// Parses the textarea, then validates the parsed list (never the raw lines).
+export function checkTaskInput(title: string, subtasksText: string): { subtasks: string[]; error: string | null } {
+  const subtasks = parseSubtasks(subtasksText)
+  return { subtasks, error: validateTask(title, subtasks) }
+}

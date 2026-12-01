@@ -12,9 +12,10 @@ interface DialogProps {
   width?: string
   buttonLabel?: string
   onButtonClick?: () => void
+  cancelLabel?: string
 }
 
-export function Dialog({ isOpen, onClose, title, icon, children, width = 'max-w-[400px]', buttonLabel = 'OK', onButtonClick = onClose }: DialogProps) {
+export function Dialog({ isOpen, onClose, title, icon, children, width = 'max-w-[400px]', buttonLabel = 'OK', onButtonClick = onClose, cancelLabel }: DialogProps) {
   if (!isOpen) return null
 
   return (
@@ -35,7 +36,15 @@ export function Dialog({ isOpen, onClose, title, icon, children, width = 'max-w-
         <div className="p-3 sm:p-2">
           {children}
         </div>
-        <div className="border-t border-win98-dark-gray p-2 flex justify-end">
+        <div className="border-t border-win98-dark-gray p-2 flex justify-end gap-2">
+          {cancelLabel && (
+            <button
+              onClick={onClose}
+              className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-4 py-1 text-[11px] cursor-pointer min-w-[75px] active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px sm:px-3 sm:text-[10px]"
+            >
+              {cancelLabel}
+            </button>
+          )}
           <button
             onClick={onButtonClick}
             className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-4 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px sm:px-3 sm:text-[10px]"

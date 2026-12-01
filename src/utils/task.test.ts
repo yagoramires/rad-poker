@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSubtasks, validateTask } from './task'
+import { checkTaskInput, parseSubtasks, validateTask } from './task'
 
 describe('parseSubtasks', () => {
   it('splits pasted text into clean lines', () =>
@@ -14,4 +14,12 @@ describe('validateTask', () => {
   it('limits the title', () => expect(validateTask('a'.repeat(201), [])).toBe('O título pode ter até 200 caracteres.'))
   it('limits the number of subtasks', () => expect(validateTask('X', Array(31).fill('s'))).toBe('Use até 30 subtarefas.'))
   it('limits each subtask', () => expect(validateTask('X', ['a'.repeat(201)])).toBe('Cada subtarefa pode ter até 200 caracteres.'))
+})
+
+describe('checkTaskInput', () => {
+  it('validates the parsed lines, ignoring blanks', () => {
+    expect(checkTaskInput('T', '\n a \n\n b ')).toEqual({ subtasks: ['a', 'b'], error: null })
+    expect(checkTaskInput(' ', 'a').error).toBe('Informe o título.')
+    expect(checkTaskInput('T', Array(31).fill('x').join('\n')).error).toBe('Use até 30 subtarefas.')
+  })
 })
