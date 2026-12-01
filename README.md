@@ -86,9 +86,23 @@ Crie um arquivo `.env` ou `.env.local` na raiz do projeto:
 ```bash
 VITE_API_URL=http://localhost:8000
 VITE_WS_URL=ws://localhost:8000
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_AUTH_DOMAIN=...
+VITE_FIREBASE_PROJECT_ID=...
+VITE_FIREBASE_APP_ID=...
+# só para desenvolvimento com o emulador de Auth (opcional)
+VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099
 ```
 
-Para produção, ajuste as URLs conforme seu deploy.
+Para produção, ajuste as URLs conforme seu deploy. O login é feito com Google (Firebase Auth) e o backend valida o token.
+
+### Rodando localmente com o emulador do Firebase Auth
+
+Sem precisar de um projeto Firebase real:
+
+1. No repositório do backend: `npx firebase-tools emulators:start --only auth --project demo-radpoker`
+2. Suba o backend com `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GOOGLE_CLOUD_PROJECT=demo-radpoker`
+3. No frontend, use `VITE_FIREBASE_PROJECT_ID=demo-radpoker`, `VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099` e qualquer valor não vazio em `VITE_FIREBASE_API_KEY`
 
 ## 📖 Como Usar
 
