@@ -2,11 +2,14 @@ export type PokerCard = number | '?' | '☕'
 
 export type PlayerRole = 'frontend' | 'backend' | 'fullstack' | 'designer' | 'product' | 'qa' | 'other'
 
+export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
+
 export interface Player {
   id: string
   name: string
   role?: PlayerRole
-  vote?: number | null
+  vote?: PokerCard | null
+  connected?: boolean
   hasVoted?: boolean
   isHost?: boolean
 }
@@ -26,7 +29,7 @@ export interface JoinRoomPayload {
 
 export interface VotePayload {
   roomId: string
-  vote: number | string
+  vote: PokerCard
 }
 
 export interface RoomStatePayload {
@@ -72,8 +75,9 @@ export interface PokerSessionState {
   hostId: string | null
   currentTask: string
   isConnected: boolean
+  connectionStatus: ConnectionStatus
   votesRevealed: boolean
-  myVote: number | string | null
+  myVote: PokerCard | null
   error: string | null
   connectionError: string | null
 }

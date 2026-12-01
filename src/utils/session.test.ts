@@ -1,0 +1,17 @@
+import { describe, it, expect } from 'vitest'
+import { reconcileMyVote, isConnectionError } from './session'
+import type { Player } from '../types/poker'
+
+const p = (o: Partial<Player>): Player => ({ id: 'me', name: 'Eu', ...o })
+
+describe('session utils', () => {
+  it('clears a stale vote after the server restarted', () => expect(reconcileMyVote(5, p({ hasVoted: false }), false)).toBe(null))
+  it('keeps my vote while the server still has it', () => expect(reconcileMyVote(5, p({ hasVoted: true }), false)).toBe(5))
+  it('takes the revealed vote from the server', () => expect(reconcileMyVote(null, p({ vote: 8 }), true)).toBe(8))
+  it('keeps a text vote when revealed', () => expect(reconcileMyVote('?', p({ vote: '?' }), true)).toBe('?'))
+  it('clears the vote when I am not in the room', () => expect(reconcileMyVote(5, undefined, false)).toBe(null))
+  it('treats errors without a code as connection errors', () => {
+    expect(isConnectionError(undefined)).toBe(true)
+    expect(isConnectionError('invalid_vote')).toBe(false)
+  })
+})
