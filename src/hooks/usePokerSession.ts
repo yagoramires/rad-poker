@@ -11,7 +11,8 @@ import type {
   JoinRoomPayload,
   VotePayload,
   PlayerRole,
-  PokerCard
+  PokerCard,
+  NewTaskPayload
 } from '../types/poker'
 
 const NO_CONNECTION = 'Sem conexão — tente de novo quando reconectar'
@@ -47,7 +48,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
     myPlayerRole: playerRole,
     players: [],
     hostId: null,
-    currentTask: '',
+    currentTask: null,
     isConnected: false,
     connectionStatus: 'connecting',
     votesRevealed: false,
@@ -90,7 +91,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
             ...prev,
             players: payload.players || [],
             hostId: payload.hostId || null,
-            currentTask: payload.currentTask || '',
+            currentTask: payload.currentTask ?? null,
             votesRevealed,
             myVote: reconcileMyVote(prev.myVote, myPlayer, votesRevealed, pending, stored)
           }
@@ -143,16 +144,24 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
       case 'NEW_TASK': {
         writeStoredVote(roomCode, null)
         pendingVoteRef.current = null
-        const payload = message.payload as { task: string }
-        
+        const payload = message.payload as NewTaskPayload
+
         setState(prev => ({
           ...prev,
           currentTask: payload.task,
           myVote: null,
           votesRevealed: false
         }))
-        
-        notificationHandlerRef.current?.(`Nova tarefa: ${payload.task}`, 'info')
+
+        notificationHandlerRef.current?.(`Nova tarefa: ${payload.task.title}`, 'info')
+        break
+      }
+
+      // Votes survive an edit: no stored-vote or pending-vote reset here.
+      case 'TASK_UPDATED': {
+        const payload = message.payload as NewTaskPayload
+        setState(prev => ({ ...prev, currentTask: payload.task }))
+        notificationHandlerRef.current?.('Tarefa atualizada', 'info')
         break
       }
 
@@ -306,9 +315,13 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
     }
   }, [roomCode, send])
 
-  const setTask = useCallback((task: string) => {
-    send({ type: 'NEW_TASK', payload: { roomId: roomCode, task } })
-  }, [roomCode, send])
+  const newTask = useCallback((title: string, subtasks: string[]) => {
+    return send({ type: 'NEW_TASK', payload: { title, subtasks } })
+  }, [send])
+
+  const editTask = useCallback((title: string, subtasks: string[]) => {
+    return send({ type: 'EDIT_TASK', payload: { title, subtasks } })
+  }, [send])
 
   return {
     ...state,
@@ -317,7 +330,8 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
     revealVotes,
     resetVotes,
     clearVote,
-    setTask,
+    newTask,
+    editTask,
     reconnect,
     pokerCards,
     setNotificationHandler: (handler: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void) => {

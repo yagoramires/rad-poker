@@ -7,6 +7,7 @@ import { Window } from '../components/Window'
 import { CONNECTION_LABELS } from '../types/poker'
 import { RoomInfo } from '../components/RoomInfo'
 import { CurrentTask } from '../components/CurrentTask'
+import { TaskDialog } from '../components/TaskDialog'
 import { PokerCards } from '../components/PokerCards'
 import { PlayersList } from '../components/PlayersList'
 import { ActionButtons } from '../components/ActionButtons'
@@ -27,6 +28,7 @@ function Poker() {
   const [secretClicks, setSecretClicks] = useState(0)
   const [streamingMode, setStreamingMode] = useState(false)
   const [showEditPlayerDialog, setShowEditPlayerDialog] = useState(false)
+  const [taskDialog, setTaskDialog] = useState<'new' | 'edit' | null>(null)
 
   const handleEditPlayerConfirm = (role: PlayerRole) => {
     const newParams = new URLSearchParams(searchParams)
@@ -52,6 +54,8 @@ function Poker() {
     connectionError,
     error: sessionError,
     currentTask,
+    newTask,
+    editTask,
     reconnect,
     setNotificationHandler
   } = usePokerSession(isRoomValid ? roomCode : '', playerRole)
@@ -138,6 +142,13 @@ function Poker() {
         onConfirm={handleEditPlayerConfirm}
         currentRole={myPlayerRole || playerRole}
       />
+      <TaskDialog
+        isOpen={taskDialog !== null}
+        mode={taskDialog ?? 'new'}
+        initial={currentTask ?? undefined}
+        onClose={() => setTaskDialog(null)}
+        onSubmit={taskDialog === 'edit' ? editTask : newTask}
+      />
       <Dialog
         isOpen={connectionStatus === 'replaced'}
         onClose={() => navigate('/')}
@@ -189,7 +200,7 @@ function Poker() {
             </>
           )}
 
-          {currentTask && <CurrentTask task={currentTask} />}
+          <CurrentTask task={currentTask} isHost={isHost} onNew={() => setTaskDialog('new')} onEdit={() => setTaskDialog('edit')} />
 
           <PokerCards
             cards={pokerCards}

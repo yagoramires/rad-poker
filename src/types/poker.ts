@@ -12,6 +12,12 @@ export const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
   replaced: '🔴 Sessão aberta em outro lugar',
 }
 
+export interface Task {
+  id: string
+  title: string
+  subtasks: string[]
+}
+
 export interface Player {
   id: string
   name: string
@@ -43,7 +49,7 @@ export interface RoomStatePayload {
   roomId: string
   hostId?: string
   players: Player[]
-  currentTask: string
+  currentTask: Task | null
   votesRevealed: boolean
 }
 
@@ -70,7 +76,7 @@ export interface VotesRevealedPayload {
 
 export interface NewTaskPayload {
   roomId: string
-  task: string
+  task: Task
 }
 
 export interface PokerSessionState {
@@ -80,7 +86,7 @@ export interface PokerSessionState {
   myPlayerRole?: PlayerRole
   players: Player[]
   hostId: string | null
-  currentTask: string
+  currentTask: Task | null
   isConnected: boolean
   connectionStatus: ConnectionStatus
   votesRevealed: boolean
