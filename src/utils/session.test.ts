@@ -10,6 +10,8 @@ describe('session utils', () => {
   it('takes the revealed vote from the server', () => expect(reconcileMyVote(null, p({ vote: 8 }), true)).toBe(8))
   it('keeps a text vote when revealed', () => expect(reconcileMyVote('?', p({ vote: '?' }), true)).toBe('?'))
   it('clears the vote when I am not in the room', () => expect(reconcileMyVote(5, undefined, false)).toBe(null))
+  it('keeps a pending vote on a stale ROOM_STATE', () => expect(reconcileMyVote(5, p({ hasVoted: false }), false, 5)).toBe(5))
+  it('restores a pending vote once the server confirms it', () => expect(reconcileMyVote(null, p({ hasVoted: true }), false, 5)).toBe(5))
   it('treats errors without a code as connection errors', () => {
     expect(isConnectionError(undefined)).toBe(true)
     expect(isConnectionError('invalid_vote')).toBe(false)

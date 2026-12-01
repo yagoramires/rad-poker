@@ -35,6 +35,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
   }))
 
   const signalingClientRef = useRef<SignalingClient | null>(null)
+  const pendingVoteRef = useRef<PokerCard | null>(null)
   const notificationHandlerRef = useRef<((msg: string, type: 'info' | 'success' | 'warning' | 'error') => void) | null>(null)
 
   const handleMessage = useCallback((message: WSMessage) => {
@@ -46,16 +47,20 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       case 'ROOM_STATE': {
         const payload = message.payload as RoomStatePayload
         
+        const votesRevealed = payload.votesRevealed || false
+        const myId = signalingClientRef.current?.getPeerId()
+        const myPlayer = payload.players?.find(p => p.id === myId)
+        const pending = pendingVoteRef.current
+        if (myPlayer?.hasVoted || votesRevealed || !myPlayer) pendingVoteRef.current = null
+
         setState(prev => {
-          const myPlayer = payload.players?.find(p => p.id === prev.myPeerId)
-          const votesRevealed = payload.votesRevealed || false
           return {
             ...prev,
             players: payload.players || [],
             hostId: payload.hostId || null,
             currentTask: payload.currentTask || '',
             votesRevealed,
-            myVote: reconcileMyVote(prev.myVote, myPlayer, votesRevealed)
+            myVote: reconcileMyVote(prev.myVote, myPlayer, votesRevealed, pending)
           }
         })
         break
@@ -91,6 +96,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       }
 
       case 'VOTES_RESET': {
+        pendingVoteRef.current = null
         setState(prev => ({
           ...prev,
           myVote: null,
@@ -102,6 +108,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       }
 
       case 'NEW_TASK': {
+        pendingVoteRef.current = null
         const payload = message.payload as { task: string }
         
         setState(prev => ({
@@ -142,6 +149,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
     signalingClientRef.current = client
 
     const handleOpen = (message: WSMessage) => {
+      pendingVoteRef.current = null // reconnect: the server may not have it
       setState(prev => ({
         ...prev,
         myPeerId: message.src ?? prev.myPeerId,
@@ -207,6 +215,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
     const card = pokerCards[cardIndex]
     const payload: VotePayload = { roomId: roomCode, vote: card }
     if (send({ type: 'VOTE', payload })) {
+      pendingVoteRef.current = card
       setState(prev => ({ ...prev, myVote: card, error: null }))
     }
   }, [roomCode, send])
@@ -217,12 +226,14 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
 
   const resetVotes = useCallback(() => {
     if (send({ type: 'RESET_VOTES', payload: { roomId: roomCode } })) {
+      pendingVoteRef.current = null
       setState(prev => ({ ...prev, myVote: null, votesRevealed: false, error: null }))
     }
   }, [roomCode, send])
 
   const clearVote = useCallback(() => {
     if (send({ type: 'CLEAR_VOTE', payload: { roomId: roomCode } })) {
+      pendingVoteRef.current = null
       setState(prev => ({ ...prev, myVote: null, error: null }))
     }
   }, [roomCode, send])
