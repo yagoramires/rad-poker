@@ -88,7 +88,7 @@ export class SignalingClient {
 
     // Fresh token on every socket; 'open' and the heartbeat wait for AUTH_OK.
     ws.onopen = () => {
-      this.getToken().then(
+      Promise.resolve().then(() => this.getToken()).then(
         (token) => {
           if (this.ws === ws) ws.send(JSON.stringify({ type: 'AUTH', payload: { token } }))
         },
@@ -99,6 +99,7 @@ export class SignalingClient {
     }
 
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return // late frame from a dropped socket
       try {
         this.handleMessage(JSON.parse(event.data))
       } catch (error) {
@@ -135,8 +136,8 @@ export class SignalingClient {
   }
 
   private sendPing() {
-    if (this.ws?.readyState !== WebSocket.OPEN) return
-    this.ws.send(JSON.stringify({ type: 'PING', src: this.peerId }))
+    if (!this.isConnected()) return
+    this.ws!.send(JSON.stringify({ type: 'PING', src: this.peerId }))
     // Keep a running timer: re-arming on every probe would postpone dead-socket detection forever.
     this.pongTimer ??= setTimeout(() => this.dropSocket(), PONG_TIMEOUT_MS)
   }
@@ -162,6 +163,7 @@ export class SignalingClient {
 
   private handleAuthOk(message: WSMessage) {
     this.authenticated = true
+    this.stopHeartbeat()
     this.reconnectDelay = RECONNECT_BASE_DELAY_MS
     this.pingTimer = setInterval(() => this.sendPing(), PING_INTERVAL_MS)
     this.emit('open', { type: 'OPEN', src: this.peerId!, payload: message.payload })
@@ -202,13 +204,13 @@ export class SignalingClient {
   }
 
   sendMessage(message: WSMessage) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+    if (this.isConnected()) {
       try {
         const msgToSend = {
           ...message,
           src: this.peerId
         }
-        this.ws.send(JSON.stringify(msgToSend))
+        this.ws!.send(JSON.stringify(msgToSend))
       } catch (error) {
         console.error('[WS] Erro ao enviar mensagem:', error)
         throw new Error('Erro ao enviar mensagem. Verifique a conexão.')
@@ -256,6 +258,6 @@ export class SignalingClient {
   }
 
   isConnected(): boolean {
-    return this.ws?.readyState === WebSocket.OPEN
+    return this.authenticated && this.ws?.readyState === WebSocket.OPEN
   }
 }

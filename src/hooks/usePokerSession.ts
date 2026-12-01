@@ -153,7 +153,10 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       return
     }
 
-    const client = new SignalingClient(undefined, () => auth.currentUser!.getIdToken())
+    const client = new SignalingClient(undefined, async () => {
+      if (!auth.currentUser) throw new Error('not signed in')
+      return auth.currentUser.getIdToken()
+    })
     signalingClientRef.current = client
 
     const handleOpen = (message: WSMessage) => {

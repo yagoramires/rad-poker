@@ -204,6 +204,62 @@ describe('SignalingClient', () => {
     expect(sockets()[1].url).toContain('id=peer-new')
   })
 
+  it('ignores late frames from a dropped socket', async () => {
+    await connectOpen()
+    sockets()[0].serverClose(1006)
+    await vi.advanceTimersByTimeAsync(1000)
+    FakeWebSocket.autoAuth = false
+    sockets()[1].open()
+    await vi.advanceTimersByTimeAsync(0)
+    const onOpen = vi.fn()
+    client.on('open', onOpen)
+    sockets()[0].serverSend({ type: 'AUTH_OK', payload: {} })
+    expect(onOpen).not.toHaveBeenCalled()
+    sockets()[0].serverSend({ type: 'ERROR', payload: { code: 'unauthorized' } })
+    sockets()[1].serverClose(1006)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(sockets()).toHaveLength(3)
+  })
+
+  it('retryNow does not PING before AUTH_OK', async () => {
+    FakeWebSocket.autoAuth = false
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(0)
+    client.retryNow()
+    expect(sockets()[0].sent.map((s) => JSON.parse(s).type)).toEqual(['AUTH'])
+  })
+
+  it('retryNow stays inert after unauthorized', async () => {
+    await connectOpen()
+    sockets()[0].serverSend({ type: 'ERROR', payload: { code: 'unauthorized' } })
+    client.retryNow()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sockets()).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('treats a synchronous getToken throw as a connection failure', async () => {
+    getToken.mockImplementationOnce(() => {
+      throw new Error('boom')
+    })
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sockets()).toHaveLength(2)
+  })
+
+  it('resetPeerId makes the next connection fetch a new id', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => 'peer-new' }))
+    await connectOpen()
+    client.resetPeerId()
+    sockets()[0].serverClose(1006)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sockets()[1].url).toContain('id=peer-new')
+  })
+
   it('retries when the id request fails', async () => {
     vi.stubGlobal(
       'fetch',
