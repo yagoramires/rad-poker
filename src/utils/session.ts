@@ -12,3 +12,8 @@ export function reconcileMyVote(prev: PokerCard | null, me: Player | undefined, 
 export function isConnectionError(code: string | undefined): boolean {
   return code === undefined
 }
+
+// A vote sent before a reconnect that the rejoin state does not show: it never reached the server.
+export function isVoteLost(wasUnconfirmed: boolean, me: Player | undefined, votesRevealed: boolean): boolean {
+  return wasUnconfirmed && !!me && !me.hasVoted && !votesRevealed
+}

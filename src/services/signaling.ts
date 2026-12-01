@@ -124,8 +124,8 @@ export class SignalingClient {
   private sendPing() {
     if (this.ws?.readyState !== WebSocket.OPEN) return
     this.ws.send(JSON.stringify({ type: 'PING', src: this.peerId }))
-    if (this.pongTimer) clearTimeout(this.pongTimer)
-    this.pongTimer = setTimeout(() => this.dropSocket(), PONG_TIMEOUT_MS)
+    // Keep a running timer: re-arming on every probe would postpone dead-socket detection forever.
+    this.pongTimer ??= setTimeout(() => this.dropSocket(), PONG_TIMEOUT_MS)
   }
 
   private stopHeartbeat() {

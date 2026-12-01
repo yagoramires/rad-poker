@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { SignalingClient } from '../services/signaling'
-import { reconcileMyVote, isConnectionError } from '../utils/session'
+import { reconcileMyVote, isConnectionError, isVoteLost } from '../utils/session'
 import type { 
   PokerSessionState, 
   WSMessage, 
@@ -36,6 +36,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
 
   const signalingClientRef = useRef<SignalingClient | null>(null)
   const pendingVoteRef = useRef<PokerCard | null>(null)
+  const unconfirmedVoteRef = useRef(false) // a vote was pending when the socket reopened; the first ROOM_STATE tells if it arrived
   const notificationHandlerRef = useRef<((msg: string, type: 'info' | 'success' | 'warning' | 'error') => void) | null>(null)
 
   const handleMessage = useCallback((message: WSMessage) => {
@@ -51,6 +52,12 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
         const myId = signalingClientRef.current?.getPeerId()
         const myPlayer = payload.players?.find(p => p.id === myId)
         const pending = pendingVoteRef.current
+        if (myPlayer) {
+          if (isVoteLost(unconfirmedVoteRef.current, myPlayer, votesRevealed)) {
+            notificationHandlerRef.current?.('Seu voto não chegou, vote de novo', 'warning')
+          }
+          unconfirmedVoteRef.current = false
+        }
         if (myPlayer?.hasVoted || votesRevealed || !myPlayer) pendingVoteRef.current = null
 
         setState(prev => {
@@ -149,6 +156,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
     signalingClientRef.current = client
 
     const handleOpen = (message: WSMessage) => {
+      unconfirmedVoteRef.current = pendingVoteRef.current !== null
       pendingVoteRef.current = null // reconnect: the server may not have it
       setState(prev => ({
         ...prev,

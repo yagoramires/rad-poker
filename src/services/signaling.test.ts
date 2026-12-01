@@ -143,6 +143,17 @@ describe('SignalingClient', () => {
     expect(onReconnecting).toHaveBeenCalledTimes(1)
   })
 
+  it('does not postpone the PONG deadline when retryNow probes again', async () => {
+    await connectOpen()
+    client.retryNow()
+    await vi.advanceTimersByTimeAsync(6000)
+    client.retryNow()
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(sockets()[0].readyState).toBe(FakeWebSocket.OPEN)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(sockets()[0].readyState).toBe(FakeWebSocket.CLOSED)
+  })
+
   it('keeps the socket when PONG arrives', async () => {
     await connectOpen()
     await vi.advanceTimersByTimeAsync(PING_INTERVAL_MS)

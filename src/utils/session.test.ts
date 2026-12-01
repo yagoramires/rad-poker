@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { reconcileMyVote, isConnectionError } from './session'
+import { reconcileMyVote, isConnectionError, isVoteLost } from './session'
 import type { Player } from '../types/poker'
 
 const p = (o: Partial<Player>): Player => ({ id: 'me', name: 'Eu', ...o })
@@ -15,5 +15,12 @@ describe('session utils', () => {
   it('treats errors without a code as connection errors', () => {
     expect(isConnectionError(undefined)).toBe(true)
     expect(isConnectionError('invalid_vote')).toBe(false)
+  })
+  it('flags an unconfirmed vote the rejoin state does not show', () => expect(isVoteLost(true, p({ hasVoted: false }), false)).toBe(true))
+  it('does not flag when confirmed, revealed, not pending or absent', () => {
+    expect(isVoteLost(true, p({ hasVoted: true }), false)).toBe(false)
+    expect(isVoteLost(true, p({ hasVoted: false }), true)).toBe(false)
+    expect(isVoteLost(false, p({ hasVoted: false }), false)).toBe(false)
+    expect(isVoteLost(true, undefined, false)).toBe(false)
   })
 })

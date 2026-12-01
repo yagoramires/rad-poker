@@ -127,7 +127,7 @@ export function PlayersList({ players, myPeerId, myPlayerRole, votesRevealed }: 
                         {isMe && <span className="text-[10px] bg-win98-blue text-white px-1 rounded">VOCÊ</span>}
                       </span>
                       <span className="text-base font-bold text-win98-blue sm:text-sm xs:text-xs">
-                        {player.connected === false ? <span className="text-[10px]">🔌 reconectando</span> : votesRevealed 
+                        {votesRevealed 
                           ? (
                             <span className="flex items-center gap-1">
                               {player.vote !== null && player.vote !== undefined ? (
@@ -142,9 +142,12 @@ export function PlayersList({ players, myPeerId, myPlayerRole, votesRevealed }: 
                               ) : (
                                 <span>-</span>
                               )}
+                              {player.connected === false && <span className="text-[10px]">🔌</span>}
                             </span>
                           )
-                          : (player.hasVoted ? <span className="animate-pulse-slow">✓</span> : '⏳')}
+                          : (player.connected === false
+                            ? <span className="text-[10px]">🔌 reconectando</span>
+                            : player.hasVoted ? <span className="animate-pulse-slow">✓</span> : '⏳')}
                       </span>
                     </div>
                   )
