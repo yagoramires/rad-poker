@@ -189,7 +189,7 @@ function Poker() {
             </>
           )}
 
-          {currentTask && <CurrentTask task={currentTask} />}
+          {currentTask && <CurrentTask task={currentTask.title} />}
 
           <PokerCards
             cards={pokerCards}
