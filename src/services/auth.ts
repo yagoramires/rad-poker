@@ -4,6 +4,7 @@ export async function checkAccess(token: string): Promise<'ok' | 'unauthorized' 
   try {
     const res = await fetch(`${API_BASE_URL}/api/me`, {
       headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
     })
     if (res.ok) return 'ok'
     return res.status === 401 ? 'unauthorized' : 'unreachable'

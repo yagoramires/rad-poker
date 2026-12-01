@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false)
         return
       }
+      setLoading(true) // /api/me can take seconds on a cold start
       let access: Awaited<ReturnType<typeof checkAccess>> = 'unreachable'
       try {
         access = await checkAccess(await fbUser.getIdToken())
@@ -49,13 +50,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (run !== current) return
       if (access === 'unauthorized') {
-        await signOut('unauthorized')
+        await signOut('unauthorized').catch(() => {
+          setUser(null)
+          setLoading(false)
+        })
         return
       }
       setError(null)
       setUser({ uid: fbUser.uid, name: fbUser.displayName ?? fbUser.email ?? '', email: fbUser.email ?? '' })
       setLoading(false)
-    })
+    }, () => setLoading(false))
     return unsubscribe
   }, [signOut])
 
