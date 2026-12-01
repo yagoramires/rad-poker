@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { SignalingClient } from '../services/signaling'
+import { auth } from '../services/firebase'
 import { reconcileMyVote, isConnectionError, isVoteLost } from '../utils/session'
 import type { 
   PokerSessionState, 
@@ -152,7 +153,7 @@ export function usePokerSession(roomCode: string, playerName: string = '', playe
       return
     }
 
-    const client = new SignalingClient()
+    const client = new SignalingClient(undefined, () => auth.currentUser!.getIdToken())
     signalingClientRef.current = client
 
     const handleOpen = (message: WSMessage) => {

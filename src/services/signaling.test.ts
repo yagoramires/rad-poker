@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import {
   PING_INTERVAL_MS,
   PONG_TIMEOUT_MS,
@@ -11,6 +11,7 @@ class FakeWebSocket {
   static CLOSING = 2
   static CLOSED = 3
   static instances: FakeWebSocket[] = []
+  static autoAuth = true
 
   readyState = FakeWebSocket.CONNECTING
   sent: string[] = []
@@ -29,6 +30,11 @@ class FakeWebSocket {
 
   send(data: string) {
     this.sent.push(data)
+    if (JSON.parse(data).type === 'AUTH' && FakeWebSocket.autoAuth) {
+      void Promise.resolve().then(() =>
+        this.serverSend({ type: 'AUTH_OK', payload: { uid: 'u-ana', name: 'Ana', org: 'rad' } }),
+      )
+    }
   }
   close(code?: number) {
     this.closeCode = code
@@ -51,12 +57,21 @@ const sockets = () => FakeWebSocket.instances
 const last = () => sockets()[sockets().length - 1]
 
 let client: SignalingClient
+let getToken: Mock<() => Promise<string>>
+
+// Opens a socket and lets the fake server answer AUTH_OK.
+async function openAuthed(ws: FakeWebSocket) {
+  ws.open()
+  await vi.advanceTimersByTimeAsync(0)
+}
 
 beforeEach(() => {
   FakeWebSocket.instances = []
+  FakeWebSocket.autoAuth = true
   vi.useFakeTimers()
   vi.stubGlobal('WebSocket', FakeWebSocket)
-  client = new SignalingClient('ws://test')
+  getToken = vi.fn(() => Promise.resolve('t1'))
+  client = new SignalingClient('ws://test', getToken)
 })
 
 afterEach(() => {
@@ -68,7 +83,7 @@ afterEach(() => {
 async function connectOpen() {
   const p = client.connect('peer-1')
   await vi.advanceTimersByTimeAsync(0)
-  sockets()[0].open()
+  await openAuthed(sockets()[0])
   await p
 }
 
@@ -79,7 +94,7 @@ describe('SignalingClient', () => {
     await connectOpen()
     sockets()[0].serverClose(1006)
     await vi.advanceTimersByTimeAsync(1000)
-    sockets()[1].open()
+    await openAuthed(sockets()[1])
     expect(onOpen).toHaveBeenCalledTimes(2)
   })
 
@@ -110,10 +125,83 @@ describe('SignalingClient', () => {
     await vi.advanceTimersByTimeAsync(1000)
     sockets()[1].serverClose(1006)
     await vi.advanceTimersByTimeAsync(2000)
-    sockets()[2].open()
+    await openAuthed(sockets()[2])
     sockets()[2].serverClose(1006)
     await vi.advanceTimersByTimeAsync(1000)
     expect(sockets()).toHaveLength(4)
+  })
+
+  it('sends AUTH first and emits open only after AUTH_OK', async () => {
+    FakeWebSocket.autoAuth = false
+    const onOpen = vi.fn()
+    client.on('open', onOpen)
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(JSON.parse(sockets()[0].sent[0])).toEqual({ type: 'AUTH', payload: { token: 't1' } })
+    expect(onOpen).not.toHaveBeenCalled()
+    sockets()[0].serverSend({ type: 'AUTH_OK', payload: { uid: 'u-ana', name: 'Ana', org: 'rad' } })
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(onOpen.mock.calls[0][0].payload.uid).toBe('u-ana')
+  })
+
+  it('asks for a fresh token on every connection', async () => {
+    await connectOpen()
+    sockets()[0].serverClose(1006)
+    await vi.advanceTimersByTimeAsync(1000)
+    await openAuthed(sockets()[1])
+    expect(getToken).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries when getToken rejects', async () => {
+    getToken.mockRejectedValueOnce(new Error('no token'))
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sockets()[0].readyState).toBe(FakeWebSocket.CLOSED)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sockets()).toHaveLength(2)
+  })
+
+  it.each(['unauthorized', 'replaced'])('stops for good on %s', async (code) => {
+    const onEvent = vi.fn()
+    client.on(code, onEvent)
+    FakeWebSocket.autoAuth = false
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].serverSend({ type: 'ERROR', payload: { code } })
+    expect(onEvent).toHaveBeenCalledTimes(1)
+    sockets()[0].serverClose(1008)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sockets()).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not start the heartbeat before AUTH_OK', async () => {
+    FakeWebSocket.autoAuth = false
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(PING_INTERVAL_MS)
+    expect(sockets()[0].sent.map((s) => JSON.parse(s).type)).not.toContain('PING')
+  })
+
+  it('fetches a new connection id after ERROR forbidden before AUTH_OK', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => 'peer-new' }))
+    FakeWebSocket.autoAuth = false
+    void client.connect('peer-1')
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].open()
+    await vi.advanceTimersByTimeAsync(0)
+    sockets()[0].serverSend({ type: 'ERROR', payload: { code: 'forbidden' } })
+    sockets()[0].serverClose(1008)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sockets()).toHaveLength(2)
+    expect(sockets()[1].url).toContain('id=peer-new')
   })
 
   it('retries when the id request fails', async () => {
