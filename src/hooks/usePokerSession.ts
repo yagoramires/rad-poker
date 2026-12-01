@@ -316,11 +316,11 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
   }, [roomCode, send])
 
   const newTask = useCallback((title: string, subtasks: string[]) => {
-    send({ type: 'NEW_TASK', payload: { title, subtasks } })
+    return send({ type: 'NEW_TASK', payload: { title, subtasks } })
   }, [send])
 
   const editTask = useCallback((title: string, subtasks: string[]) => {
-    send({ type: 'EDIT_TASK', payload: { title, subtasks } })
+    return send({ type: 'EDIT_TASK', payload: { title, subtasks } })
   }, [send])
 
   return {

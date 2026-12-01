@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { Dialog } from './Dialog'
 import type { Task } from '../types/poker'
-import { checkTaskInput } from '../utils/task'
+import { checkTaskInput, trim } from '../utils/task'
 
 interface TaskDialogProps {
   isOpen: boolean
   mode: 'new' | 'edit'
   initial?: Task
   onClose: () => void
-  onSubmit: (title: string, subtasks: string[]) => void
+  onSubmit: (title: string, subtasks: string[]) => boolean
 }
 
 const FIELD = 'bg-win98-white border-2 border-win98-dark-gray border-r-win98-white border-b-win98-white px-2 py-1 text-[11px] w-full box-border font-win98 focus:outline-none'
@@ -22,8 +22,7 @@ function TaskForm({ mode, initial, onClose, onSubmit }: Omit<TaskDialogProps, 'i
   const save = () => {
     const result = checkTaskInput(title, subtasks)
     if (result.error) return setError(result.error)
-    onSubmit(title.trim(), result.subtasks)
-    onClose()
+    if (onSubmit(trim(title), result.subtasks)) onClose()
   }
 
   return (
