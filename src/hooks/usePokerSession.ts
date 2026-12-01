@@ -18,6 +18,26 @@ const NO_CONNECTION = 'Sem conexão — tente de novo quando reconectar'
 
 const pokerCards: PokerCard[] = ['☕', 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, '?']
 
+const voteKey = (room: string) => `radpoker:vote:${room}`
+
+function readStoredVote(room: string): PokerCard | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(voteKey(room)) ?? 'null')
+    return pokerCards.includes(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredVote(room: string, card: PokerCard | null) {
+  try {
+    if (card === null) sessionStorage.removeItem(voteKey(room))
+    else sessionStorage.setItem(voteKey(room), JSON.stringify(card))
+  } catch {
+    // storage unavailable: the card just isn't restored after a reload
+  }
+}
+
 export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
   const { getToken, signOut } = useAuth()
   const [state, setState] = useState<PokerSessionState>(() => ({
@@ -62,6 +82,8 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
           unconfirmedVoteRef.current = false
         }
         if (myPlayer?.hasVoted || votesRevealed || !myPlayer) pendingVoteRef.current = null
+        if (myPlayer && !myPlayer.hasVoted && !pending) writeStoredVote(roomCode, null)
+        const stored = readStoredVote(roomCode)
 
         setState(prev => {
           return {
@@ -70,7 +92,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
             hostId: payload.hostId || null,
             currentTask: payload.currentTask || '',
             votesRevealed,
-            myVote: reconcileMyVote(prev.myVote, myPlayer, votesRevealed, pending)
+            myVote: reconcileMyVote(prev.myVote, myPlayer, votesRevealed, pending, stored)
           }
         })
         break
@@ -106,6 +128,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
       }
 
       case 'VOTES_RESET': {
+        writeStoredVote(roomCode, null)
         pendingVoteRef.current = null
         setState(prev => ({
           ...prev,
@@ -118,6 +141,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
       }
 
       case 'NEW_TASK': {
+        writeStoredVote(roomCode, null)
         pendingVoteRef.current = null
         const payload = message.payload as { task: string }
         
@@ -144,7 +168,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
         break
       }
     }
-  }, [])
+  }, [roomCode])
 
   useEffect(() => {
     if (!roomCode) {
@@ -257,6 +281,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
     const payload: VotePayload = { roomId: roomCode, vote: card }
     if (send({ type: 'VOTE', payload })) {
       pendingVoteRef.current = card
+      writeStoredVote(roomCode, card)
       setState(prev => ({ ...prev, myVote: card, error: null }))
     }
   }, [roomCode, send])
@@ -268,6 +293,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
   const resetVotes = useCallback(() => {
     if (send({ type: 'RESET_VOTES', payload: { roomId: roomCode } })) {
       pendingVoteRef.current = null
+      writeStoredVote(roomCode, null)
       setState(prev => ({ ...prev, myVote: null, votesRevealed: false, error: null }))
     }
   }, [roomCode, send])
@@ -275,6 +301,7 @@ export function usePokerSession(roomCode: string, playerRole?: PlayerRole) {
   const clearVote = useCallback(() => {
     if (send({ type: 'CLEAR_VOTE', payload: { roomId: roomCode } })) {
       pendingVoteRef.current = null
+      writeStoredVote(roomCode, null)
       setState(prev => ({ ...prev, myVote: null, error: null }))
     }
   }, [roomCode, send])
