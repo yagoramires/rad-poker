@@ -10,14 +10,14 @@ function Home() {
   const [logoClicks, setLogoClicks] = useState(0)
   const navigate = useNavigate()
 
-  const handleConnect = (code: string, playerName: string, playerRole: PlayerRole) => {
-    navigate(`/poker?room=${code}${playerName ? `&name=${encodeURIComponent(playerName)}` : ''}${playerRole ? `&role=${playerRole}` : ''}`)
+  const handleConnect = (code: string, playerRole: PlayerRole) => {
+    navigate(`/poker?room=${code}&role=${playerRole}`)
   }
 
-  const handleCreateRoom = (playerName: string, playerRole: PlayerRole) => {
+  const handleCreateRoom = (playerRole: PlayerRole) => {
     const newRoomCode = Math.random().toString(36).substring(2, 8).toUpperCase()
     setRoomCode(newRoomCode)
-    navigate(`/poker?room=${newRoomCode}${playerName ? `&name=${encodeURIComponent(playerName)}` : ''}${playerRole ? `&role=${playerRole}` : ''}`)
+    navigate(`/poker?room=${newRoomCode}&role=${playerRole}`)
   }
 
   const handleLogoClick = () => {

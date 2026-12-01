@@ -1,45 +1,36 @@
 import { useState, useEffect } from 'react'
 import type { PlayerRole } from '../types/poker'
-import { getCachedPlayerName, getCachedPlayerRole, setCachedPlayerName, setCachedPlayerRole } from '../utils/storage'
+import { getCachedPlayerRole, setCachedPlayerRole } from '../utils/storage'
+import { isValidRoomCode, normalizeRoomCode } from '../utils/room'
+import { useAuth } from '../hooks/useAuth'
 
 interface ConnectionFormProps {
-  onConnect: (roomCode: string, playerName: string, playerRole: PlayerRole) => void
-  onCreateRoom: (playerName: string, playerRole: PlayerRole) => void
+  onConnect: (roomCode: string, playerRole: PlayerRole) => void
+  onCreateRoom: (playerRole: PlayerRole) => void
 }
 
 export function ConnectionForm({ onConnect, onCreateRoom }: ConnectionFormProps) {
+  const { user, signOut } = useAuth()
   const [roomCode, setRoomCode] = useState('')
-  const [playerName, setPlayerName] = useState(() => getCachedPlayerName())
+  const [roomError, setRoomError] = useState('')
   const [playerRole, setPlayerRole] = useState<PlayerRole>(() => getCachedPlayerRole())
-
-  useEffect(() => {
-    if (playerName.trim()) {
-      setCachedPlayerName(playerName)
-    }
-  }, [playerName])
 
   useEffect(() => {
     setCachedPlayerRole(playerRole)
   }, [playerRole])
 
   const handleConnect = () => {
-    if (roomCode.trim()) {
-      const trimmedName = playerName.trim()
-      if (trimmedName) {
-        setCachedPlayerName(trimmedName)
-      }
-      setCachedPlayerRole(playerRole)
-      onConnect(roomCode.trim().toUpperCase(), trimmedName, playerRole)
+    const code = normalizeRoomCode(roomCode)
+    if (!code) return
+    if (!isValidRoomCode(code)) {
+      setRoomError('Use até 32 letras, números, "-" ou "_".')
+      return
     }
+    onConnect(code, playerRole)
   }
 
   const handleCreateRoom = () => {
-    const trimmedName = playerName.trim()
-    if (trimmedName) {
-      setCachedPlayerName(trimmedName)
-    }
-    setCachedPlayerRole(playerRole)
-    onCreateRoom(trimmedName, playerRole)
+    onCreateRoom(playerRole)
   }
 
   return (
@@ -53,21 +44,14 @@ export function ConnectionForm({ onConnect, onCreateRoom }: ConnectionFormProps)
       <div className="h-0.5 bg-win98-dark-gray border-t border-win98-white my-2 shrink-0 sm:my-1.5 xs:my-1"></div>
 
       <div className="mb-4 shrink-0 sm:mb-3 xs:mb-2.5">
-        <div className="text-[11px] font-bold mb-2 text-black sm:text-[10px] sm:mb-1.5 xs:text-[9px]">
-          <span className="mr-1">👤</span>Seu nome:
-        </div>
-        
-        <div className="mt-2">
-          <input
-            type="text"
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleConnect()}
-            className="bg-win98-white border-2 border-win98-dark-gray border-r-win98-white border-b-win98-white px-2 py-1 text-sm font-bold w-full box-border font-win98 focus:outline-none focus:border-win98-blue focus:bg-[#ffffe1] sm:text-xs sm:px-1.5 sm:py-0.5 xs:text-xs xs:px-1.5 xs:py-0.5 touch-friendly transition-colors"
-            style={{ textTransform: 'none', letterSpacing: 'normal' }}
-            placeholder="Digite seu nome"
-            maxLength={20}
-          />
+        <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-black sm:text-[10px] xs:text-[9px]">
+          <span className="wrap-break-words"><span className="mr-1">👤</span>Logado como {user?.name}</span>
+          <button
+            className="bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-3 py-1 text-[11px] font-bold cursor-pointer min-w-[75px] active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white active:translate-x-px active:translate-y-px sm:text-[10px] hover:bg-win98-light-gray transition-colors touch-friendly"
+            onClick={() => void signOut()}
+          >
+            Sair
+          </button>
         </div>
       </div>
 
@@ -106,12 +90,16 @@ export function ConnectionForm({ onConnect, onCreateRoom }: ConnectionFormProps)
           <input
             type="text"
             value={roomCode}
-            onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+            onChange={(e) => {
+              setRoomCode(e.target.value.toUpperCase())
+              setRoomError('')
+            }}
             onKeyPress={(e) => e.key === 'Enter' && handleConnect()}
             className="bg-win98-white border-2 border-win98-dark-gray border-r-win98-white border-b-win98-white px-2 py-1 text-sm font-bold w-full box-border font-win98 tracking-wider uppercase focus:outline-none focus:border-win98-blue focus:bg-[#ffffe1] placeholder:text-win98-dark-gray placeholder:font-normal placeholder:tracking-normal placeholder:normal-case sm:text-xs sm:px-1.5 sm:py-0.5 xs:text-xs xs:px-1.5 xs:py-0.5 touch-friendly transition-colors"
             placeholder="Ex: ABC123"
-            maxLength={10}
+            maxLength={32}
           />
+          {roomError && <div className="text-[11px] text-[#aa0000] font-bold mt-1 sm:text-[10px]">{roomError}</div>}
         </div>
       </div>
 

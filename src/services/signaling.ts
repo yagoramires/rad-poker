@@ -33,7 +33,8 @@ export const RECONNECT_BASE_DELAY_MS = 1_000
 export const RECONNECT_MAX_DELAY_MS = 15_000
 
 // Local events (not from the server) delivered through on(): 'open' on every
-// opened socket, 'reconnecting' when the socket dropped and a retry is scheduled.
+// authenticated socket (payload {uid, name, org}), 'reconnecting' when the socket dropped
+// and a retry is scheduled, 'unauthorized' / 'replaced' when the server ends the session for good.
 export class SignalingClient {
   private serverUrl: string
   private ws: WebSocket | null = null
@@ -46,8 +47,15 @@ export class SignalingClient {
   private stopped = false
   private onFirstOpen: ((peerId: string) => void) | null = null
 
-  constructor(serverUrl: string = WS_BASE_URL) {
+  private getToken: () => Promise<string>
+  private authenticated = false
+
+  constructor(
+    serverUrl: string = WS_BASE_URL,
+    getToken: () => Promise<string> = () => Promise.reject(new Error('Sem token de autenticação')),
+  ) {
     this.serverUrl = serverUrl
+    this.getToken = getToken
   }
 
   // Resolves on the first open; failures are retried forever, so it never rejects.
@@ -76,16 +84,22 @@ export class SignalingClient {
 
     const ws = new WebSocket(`${this.serverUrl}/api/peerjs?id=${this.peerId}`)
     this.ws = ws
+    this.authenticated = false
 
+    // Fresh token on every socket; 'open' and the heartbeat wait for AUTH_OK.
     ws.onopen = () => {
-      this.reconnectDelay = RECONNECT_BASE_DELAY_MS
-      this.pingTimer = setInterval(() => this.sendPing(), PING_INTERVAL_MS)
-      this.emit('open', { type: 'OPEN', src: this.peerId!, payload: {} })
-      this.onFirstOpen?.(this.peerId!)
-      this.onFirstOpen = null
+      Promise.resolve().then(() => this.getToken()).then(
+        (token) => {
+          if (this.ws === ws) ws.send(JSON.stringify({ type: 'AUTH', payload: { token } }))
+        },
+        () => {
+          if (this.ws === ws) this.dropSocket()
+        },
+      )
     }
 
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return // late frame from a dropped socket
       try {
         this.handleMessage(JSON.parse(event.data))
       } catch (error) {
@@ -122,8 +136,8 @@ export class SignalingClient {
   }
 
   private sendPing() {
-    if (this.ws?.readyState !== WebSocket.OPEN) return
-    this.ws.send(JSON.stringify({ type: 'PING', src: this.peerId }))
+    if (!this.isConnected()) return
+    this.ws!.send(JSON.stringify({ type: 'PING', src: this.peerId }))
     // Keep a running timer: re-arming on every probe would postpone dead-socket detection forever.
     this.pongTimer ??= setTimeout(() => this.dropSocket(), PONG_TIMEOUT_MS)
   }
@@ -147,7 +161,39 @@ export class SignalingClient {
     }
   }
 
+  private handleAuthOk(message: WSMessage) {
+    this.authenticated = true
+    this.stopHeartbeat()
+    this.reconnectDelay = RECONNECT_BASE_DELAY_MS
+    this.pingTimer = setInterval(() => this.sendPing(), PING_INTERVAL_MS)
+    this.emit('open', { type: 'OPEN', src: this.peerId!, payload: message.payload })
+    this.onFirstOpen?.(this.peerId!)
+    this.onFirstOpen = null
+  }
+
+  // unauthorized/replaced end the session for good: no retry, no timers.
+  private stopForGood(code: 'unauthorized' | 'replaced', message: WSMessage) {
+    this.stopped = true
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+    this.stopHeartbeat()
+    const ws = this.ws
+    this.ws = null
+    ws?.close()
+    this.emit(code, message)
+  }
+
   private handleMessage(message: WSMessage) {
+    if (message.type === 'AUTH_OK') {
+      this.handleAuthOk(message)
+      return
+    }
+    if (message.type === 'ERROR') {
+      const code = (message.payload as { code?: string } | undefined)?.code
+      if (code === 'unauthorized' || code === 'replaced') return this.stopForGood(code, message)
+      // Connection id held by another account: get a fresh one on the next attempt.
+      if (code === 'forbidden' && !this.authenticated) this.peerId = null
+    }
     if (message.type === 'PONG') {
       if (this.pongTimer) clearTimeout(this.pongTimer)
       this.pongTimer = null
@@ -158,13 +204,13 @@ export class SignalingClient {
   }
 
   sendMessage(message: WSMessage) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+    if (this.isConnected()) {
       try {
         const msgToSend = {
           ...message,
           src: this.peerId
         }
-        this.ws.send(JSON.stringify(msgToSend))
+        this.ws!.send(JSON.stringify(msgToSend))
       } catch (error) {
         console.error('[WS] Erro ao enviar mensagem:', error)
         throw new Error('Erro ao enviar mensagem. Verifique a conexão.')
@@ -202,11 +248,16 @@ export class SignalingClient {
     this.messageHandlers.clear()
   }
 
+  // Forget the cached connection id (call on sign-out so the next account gets its own).
+  resetPeerId() {
+    this.peerId = null
+  }
+
   getPeerId(): string | null {
     return this.peerId
   }
 
   isConnected(): boolean {
-    return this.ws?.readyState === WebSocket.OPEN
+    return this.authenticated && this.ws?.readyState === WebSocket.OPEN
   }
 }
