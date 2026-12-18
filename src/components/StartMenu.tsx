@@ -6,9 +6,10 @@ interface StartMenuProps {
   onShowAbout: () => void
   onShowHelp: () => void
   onShowClippy?: () => void
+  onSignOut: () => void
 }
 
-export function StartMenu({ isOpen, onClose, onShowAbout, onShowHelp, onShowClippy }: StartMenuProps) {
+export function StartMenu({ isOpen, onClose, onShowAbout, onShowHelp, onShowClippy, onSignOut }: StartMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
   const [konami, setKonami] = useState<string[]>([])
 
@@ -57,6 +58,7 @@ export function StartMenu({ isOpen, onClose, onShowAbout, onShowHelp, onShowClip
     { divider: true },
     { icon: '⚙️', label: 'Configurações', onClick: () => alert('Configurações em breve... (ou não 😅)') },
     { divider: true },
+    { icon: '🚪', label: 'Sair', onClick: onSignOut },
     { icon: '🔌', label: 'Desligar', onClick: () => {
       if (confirm('Deseja realmente desligar o Scrum Poker 98™?')) {
         window.close()

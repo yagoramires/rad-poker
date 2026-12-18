@@ -2,13 +2,14 @@ export type PokerCard = number | '?' | '☕'
 
 export type PlayerRole = 'frontend' | 'backend' | 'fullstack' | 'designer' | 'product' | 'qa' | 'other'
 
-export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
+export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'replaced'
 
 export const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
   connecting: '🟡 Conectando…',
   connected: '🟢 Conectado',
   reconnecting: '🟡 Reconectando…',
   disconnected: '🔴 Desconectado',
+  replaced: '🔴 Sessão aberta em outro lugar',
 }
 
 export interface Player {
@@ -30,7 +31,6 @@ export interface WSMessage {
 
 export interface JoinRoomPayload {
   roomId: string
-  name: string
   role?: PlayerRole
 }
 

@@ -6,6 +6,9 @@ import Poker from './pages/Poker'
 import { StartMenu } from './components/StartMenu'
 import { AboutDialog, HelpDialog } from './components/Dialog'
 import { Clippy } from './components/Clippy'
+import { AuthProvider, useAuth } from './hooks/useAuth'
+import { Win98Loading } from './components/Win98Loading'
+import Login from './pages/Login'
 
 function TaskbarClock() {
   const [time, setTime] = useState(new Date())
@@ -25,6 +28,7 @@ function TaskbarClock() {
 }
 
 function AppContent() {
+  const { signOut } = useAuth()
   // const location = useLocation()
   const [showClippy, setShowClippy] = useState(false)
   const [showStartMenu, setShowStartMenu] = useState(false)
@@ -106,6 +110,7 @@ function AppContent() {
             onShowAbout={() => setShowAbout(true)}
             onShowHelp={() => setShowHelp(true)}
             onShowClippy={() => setShowClippy(true)}
+            onSignOut={() => void signOut()}
           />
         </>
       )}
@@ -123,11 +128,20 @@ function AppContent() {
   )
 }
 
+// The gate swaps content without navigating, so the opened URL survives login.
+function AuthGate() {
+  const { user, loading } = useAuth()
+  if (loading) return <Win98Loading />
+  return user ? <AppContent /> : <Login />
+}
+
 function App() {
   return (
-    <BrowserRouter>
-      <AppContent />
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <AuthGate />
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
 
