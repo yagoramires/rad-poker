@@ -94,3 +94,17 @@ export interface PokerSessionState {
   error: string | null
   connectionError: string | null
 }
+
+export interface VoteRecord { uid: string; name: string; role: PlayerRole; vote: PokerCard | null }
+
+export interface Estimate {
+  roomId: string
+  taskId: string
+  title: string
+  subtasks: string[]
+  votes: VoteRecord[]
+  mostVoted: number | null
+  rounds: number
+  revealedAt: string // ISO 8601
+  revealedBy: { uid: string; name: string }
+}

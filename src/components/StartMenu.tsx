@@ -6,10 +6,11 @@ interface StartMenuProps {
   onShowAbout: () => void
   onShowHelp: () => void
   onShowClippy?: () => void
+  onShowHistory: () => void
   onSignOut: () => void
 }
 
-export function StartMenu({ isOpen, onClose, onShowAbout, onShowHelp, onShowClippy, onSignOut }: StartMenuProps) {
+export function StartMenu({ isOpen, onClose, onShowAbout, onShowHelp, onShowClippy, onShowHistory, onSignOut }: StartMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
   const [konami, setKonami] = useState<string[]>([])
 
@@ -53,6 +54,7 @@ export function StartMenu({ isOpen, onClose, onShowAbout, onShowHelp, onShowClip
 
   const menuItems = [
     { icon: '📎', label: 'Clippy Assistant', onClick: onShowClippy },
+    { icon: '📜', label: 'Histórico', onClick: onShowHistory },
     { icon: '❓', label: 'Ajuda', onClick: onShowHelp },
     { icon: 'ℹ️', label: 'Sobre', onClick: onShowAbout },
     { divider: true },

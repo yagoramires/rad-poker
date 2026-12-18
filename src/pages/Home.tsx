@@ -39,6 +39,12 @@ function Home() {
       footerRight={<span>Sala: {roomCode || 'Nenhuma'}</span>}
     >
       <ConnectionForm onConnect={handleConnect} onCreateRoom={handleCreateRoom} />
+      <button
+        className="mt-2 shrink-0 bg-win98-gray border-2 border-win98-white border-r-win98-dark-gray border-b-win98-dark-gray px-3 py-1 text-[11px] font-bold cursor-pointer h-[23px] active:border-win98-dark-gray active:border-r-win98-white active:border-b-win98-white hover:bg-win98-light-gray sm:text-[10px] sm:w-full"
+        onClick={() => navigate('/historico')}
+      >
+        📜 Histórico
+      </button>
     </Window>
   )
 }
