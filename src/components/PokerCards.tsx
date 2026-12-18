@@ -4,6 +4,7 @@ interface PokerCardsProps {
   votesRevealed: boolean
   onVote: (index: number) => void
   streamingMode?: boolean
+  disabled?: boolean
 }
 
 function getVoteEmoji(vote: string | number) {
@@ -17,7 +18,7 @@ function getVoteEmoji(vote: string | number) {
   return '🎴'
 }
 
-export function PokerCards({ cards, selectedIndex, votesRevealed, onVote, streamingMode = false }: PokerCardsProps) {
+export function PokerCards({ cards, selectedIndex, votesRevealed, onVote, streamingMode = false, disabled = false }: PokerCardsProps) {
   return (
     <>
       <div className="h-0.5 bg-win98-dark-gray border-t border-win98-white my-2 shrink-0 sm:my-1.5 xs:my-1"></div>
@@ -30,7 +31,7 @@ export function PokerCards({ cards, selectedIndex, votesRevealed, onVote, stream
           {cards.map((card, index) => {
             const isSelected = selectedIndex === index
             const shouldShowSelected = isSelected && (!streamingMode || votesRevealed)
-            const isDisabled = votesRevealed
+            const isDisabled = votesRevealed || disabled
             
             return (
               <button
